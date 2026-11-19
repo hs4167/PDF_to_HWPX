@@ -20,6 +20,7 @@
 │   ├─ render.py      한글 → PDF·PNG
 │   ├─ ...
 │   └─ tests/         지표 확인용 HWPX
+├─ agents/        에이전트 (각자 agents/{이름}/)
 ├─ tools/         HWPX XML 도구, 보안 모듈 등록
 ├─ data/          split.json
 ├─ docs/
