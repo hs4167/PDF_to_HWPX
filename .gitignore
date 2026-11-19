@@ -1,0 +1,35 @@
+# ── 데이터: 저작권 문제로 저장소에 올리지 않음 (Google Drive로 공유, README 참고) ──
+# split.json만 올림
+data/*
+!data/split.json
+
+# ── 평가 중간 파일 (렌더링·구역, 크고 다시 만들 수 있음) ──
+results/*/work/
+results/*/pred/
+results/selfcheck*/docs/
+
+# ── 한글 보안 모듈 (한컴에서 직접 받기, README 참고) ──
+*.dll
+
+# ── 비밀 정보 ──
+.env
+*.key
+secrets*
+
+# ── 파이썬 ──
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# ── 테스트 출력 (eval/tests 안에서 돌린 결과 폴더) ──
+eval/tests/*/
+eval/tests/*.colors.json
+
+# ── 편집기·OS ──
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+~$*

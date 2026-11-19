@@ -1,0 +1,7 @@
+# Windows + 한글(한컴오피스) 필요. 확인한 환경: Python 3.13 (conda), 한글 2024 13.0.0.645
+pywin32        # 한글 자동화 (COM)
+pymupdf        # PDF 읽기·PNG 변환
+lxml           # HWPX XML 고치기
+numpy
+pillow
+scipy          # 선택: M4-b 묶음 짝짓기를 정확한 최적해로 (없으면 근사로 계산)

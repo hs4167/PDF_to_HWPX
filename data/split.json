@@ -1,0 +1,295 @@
+{
+  "_note": "dev = 각 유형의 _0, _5 (튜닝용, 단 시험지는 exam_0에 수식이 없어 exam_1, exam_5) / test = 나머지 41개 (exam_10 추가) (최종 평가에서 한 번만 사용). pages: 평가 쪽 번호(1부터), null = 문서 전체",
+  "dev": [
+    "exam_1",
+    "exam_5",
+    "paper_0",
+    "paper_5",
+    "legal_0",
+    "legal_5",
+    "resume_0",
+    "resume_5",
+    "report_0",
+    "report_5"
+  ],
+  "test": [
+    "exam_0",
+    "exam_2",
+    "exam_3",
+    "exam_4",
+    "exam_6",
+    "exam_7",
+    "exam_8",
+    "exam_9",
+    "exam_10",
+    "paper_1",
+    "paper_2",
+    "paper_3",
+    "paper_4",
+    "paper_6",
+    "paper_7",
+    "paper_8",
+    "paper_9",
+    "legal_1",
+    "legal_2",
+    "legal_3",
+    "legal_4",
+    "legal_6",
+    "legal_7",
+    "legal_8",
+    "legal_9",
+    "resume_1",
+    "resume_2",
+    "resume_3",
+    "resume_4",
+    "resume_6",
+    "resume_7",
+    "resume_8",
+    "resume_9",
+    "report_1",
+    "report_2",
+    "report_3",
+    "report_4",
+    "report_6",
+    "report_7",
+    "report_8",
+    "report_9"
+  ],
+  "docs": {
+    "exam_0": {
+      "source": "2025학년도 수능 국어",
+      "pages": [
+        5,
+        6
+      ]
+    },
+    "exam_1": {
+      "source": "2025학년도 수능 수학",
+      "pages": [
+        16,
+        17
+      ]
+    },
+    "exam_2": {
+      "source": "2026 본선대회 PC 기반",
+      "pages": [
+        1
+      ]
+    },
+    "exam_3": {
+      "source": "2026년도 법무부 제17회",
+      "pages": [
+        5,
+        6
+      ]
+    },
+    "exam_4": {
+      "source": "국가공무원 5급 공채 외교관 후보자",
+      "pages": [
+        9,
+        10
+      ]
+    },
+    "exam_5": {
+      "source": "금감원",
+      "pages": [
+        4,
+        5
+      ]
+    },
+    "exam_6": {
+      "source": "부산광역시 23년 수렵 1종 A형",
+      "pages": [
+        1,
+        2
+      ]
+    },
+    "exam_7": {
+      "source": "부산광역시 23년 수렵 2종 A형",
+      "pages": [
+        7,
+        8
+      ]
+    },
+    "exam_8": {
+      "source": "행안부 논술",
+      "pages": [
+        1
+      ]
+    },
+    "exam_9": {
+      "source": "행안부 법령",
+      "pages": [
+        13,
+        14
+      ]
+    },
+    "exam_10": {
+      "source": "평가원 화학1 양식",
+      "pages": [
+        1,
+        2
+      ]
+    },
+    "paper_0": {
+      "source": "한글논문 0",
+      "pages": [
+        1,
+        2
+      ]
+    },
+    "paper_1": {
+      "source": "한글논문 1",
+      "pages": [
+        1,
+        2
+      ]
+    },
+    "paper_2": {
+      "source": "한글논문 2",
+      "pages": [
+        1,
+        2
+      ]
+    },
+    "paper_3": {
+      "source": "한글논문 3",
+      "pages": [
+        12,
+        13
+      ]
+    },
+    "paper_4": {
+      "source": "한글논문 4",
+      "pages": [
+        5,
+        6
+      ]
+    },
+    "paper_5": {
+      "source": "한글논문 5",
+      "pages": [
+        9,
+        10
+      ]
+    },
+    "paper_6": {
+      "source": "한글논문 6",
+      "pages": [
+        3,
+        4
+      ]
+    },
+    "paper_7": {
+      "source": "한글논문 7",
+      "pages": [
+        18,
+        19
+      ]
+    },
+    "paper_8": {
+      "source": "한글논문 8",
+      "pages": [
+        1,
+        2
+      ]
+    },
+    "paper_9": {
+      "source": "한글논문 9",
+      "pages": [
+        10,
+        11
+      ]
+    },
+    "legal_0": {
+      "pages": null
+    },
+    "legal_1": {
+      "pages": null
+    },
+    "legal_2": {
+      "pages": null
+    },
+    "legal_3": {
+      "pages": null
+    },
+    "legal_4": {
+      "pages": null
+    },
+    "legal_5": {
+      "pages": null
+    },
+    "legal_6": {
+      "pages": null
+    },
+    "legal_7": {
+      "pages": null
+    },
+    "legal_8": {
+      "pages": null
+    },
+    "legal_9": {
+      "pages": null
+    },
+    "resume_0": {
+      "pages": null
+    },
+    "resume_1": {
+      "pages": null
+    },
+    "resume_2": {
+      "pages": null
+    },
+    "resume_3": {
+      "pages": null
+    },
+    "resume_4": {
+      "pages": null
+    },
+    "resume_5": {
+      "pages": null
+    },
+    "resume_6": {
+      "pages": null
+    },
+    "resume_7": {
+      "pages": null
+    },
+    "resume_8": {
+      "pages": null
+    },
+    "resume_9": {
+      "pages": null
+    },
+    "report_0": {
+      "pages": null
+    },
+    "report_1": {
+      "pages": null
+    },
+    "report_2": {
+      "pages": null
+    },
+    "report_3": {
+      "pages": null
+    },
+    "report_4": {
+      "pages": null
+    },
+    "report_5": {
+      "pages": null
+    },
+    "report_6": {
+      "pages": null
+    },
+    "report_7": {
+      "pages": null
+    },
+    "report_8": {
+      "pages": null
+    },
+    "report_9": {
+      "pages": null
+    }
+  }
+}
