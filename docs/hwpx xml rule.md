@@ -412,6 +412,80 @@ while ctrl:
 
 ---
 
+### 3.11 표 (2026-11-22)
+
+기준 파일: 빈 문서에 기본 설정으로 표 하나를 넣고 한 가지씩 바꾼 7개 (`tbl_basic_center_aligned`, `tbl_merge`, `tbl_size`, `tbl_style`, `tbl_float`, `tbl_content`, `tbl_caption`). 칸 글자는 `A1`=1행 1열, `A2`=1행 2열, `B1`=2행 1열 (글자 = 행, 숫자 = 열)
+
+**위치와 구조** (확인)
+```
+hp:p (표를 붙인 문단, 글자는 없음)
+└─ hp:run
+   ├─ hp:tbl  rowCnt colCnt borderFillIDRef(표 전체) textWrap="TOP_AND_BOTTOM" pageBreak="CELL" repeatHeader="1"
+   │  ├─ hp:sz        표 크기 (width, height)
+   │  ├─ hp:pos       배치 (treatAsChar, vertRelTo, horzRelTo, 오프셋)
+   │  ├─ hp:outMargin 표 바깥 여백
+   │  ├─ hp:caption   (캡션이 있을 때만)
+   │  ├─ hp:inMargin  칸 안쪽 여백 기본값
+   │  └─ hp:tr (행, 위에서부터)
+   │     └─ hp:tc (칸, 왼쪽부터)  borderFillIDRef
+   │        ├─ hp:subList  vertAlign  ← 칸 안 문단들 (본문과 같은 hp:p 구조)
+   │        ├─ hp:cellAddr  colAddr rowAddr (0부터)
+   │        ├─ hp:cellSpan  colSpan rowSpan
+   │        ├─ hp:cellSz    width height
+   │        └─ hp:cellMargin
+   └─ hp:t/   (표 뒤 빈 글자)
+```
+- 표는 글자처럼 run 안에 들어가는 개체. 첫 문단에 넣으면 secPr·colPr run 다음 run에 들어감
+
+**기본 배치 = 자리 차지** (확인)
+- 기본으로 만든 표: `treatAsChar="0"`(글자처럼 취급 아님), `textWrap="TOP_AND_BOTTOM"`(자리 차지), `vertRelTo="PARA"`, `horzRelTo="COLUMN"`, `flowWithText="1"`, 오프셋 0 → 붙은 문단 위치에서 단 폭으로 놓이고 글과 함께 흐름
+- 표 폭 = 본문 폭 − 바깥 여백 좌우 = 42520 − 283 × 2 = **41954**
+- 다음 문단의 `vertpos` = 표 높이 + 바깥 여백 위아래 (23506 + 566 = 24072) → 자리 차지 표는 줄 배치에 그대로 반영됨
+- `tbl_float`(가로 50mm·세로 100mm로 옮긴 표): 기준은 그대로 `PARA`/`COLUMN`이고 `horzOffset="14173"`(50mm), `vertOffset="28346"`(100mm)만 바뀜. 쪽 기준(`PAPER`)으로 바꾼 표는 미확인
+
+**크기** (확인)
+- 열 너비·행 높이 목록은 따로 없고 **칸마다 `cellSz`**로 저장. 표 `sz` = 칸 크기의 합 (`tbl_size`: 칸 30 × 20mm = 8503 × 5669, 표 17006 × 11338)
+- 칸 안쪽 여백 기본값 좌우 510(1.8mm)·위아래 141(0.5mm), 표 바깥 여백 283(1mm)
+
+**병합** (확인, `tbl_merge` 3×3)
+- 병합으로 가려진 칸은 **`hp:tc`를 아예 쓰지 않음** (9칸 → 7개)
+- 병합된 칸의 `cellAddr` = 왼쪽 위 칸 주소, `cellSpan`에 병합 수, `cellSz` = 합친 크기 (가로 2칸 27968 = 13984 × 2, 세로 2칸 13507 = 6753 + 6754)
+
+**테두리·배경** (확인, `tbl_style`)
+- 칸 모양은 header의 `hh:borderFill`(테두리 4방향 + 대각선 + 선택적 `hc:fillBrush`)로 정의하고 칸이 번호로 참조. 표를 처음 만들면 id 3(검은 실선 0.12mm)이 추가되고, 새 조합이 생길 때마다 끝에 추가
+- 배경색 = `hc:fillBrush > hc:winBrush faceColor="#FFFF00"`
+- 테두리 종류·굵기·색: `type="SOLID|DOUBLE_SLIM…" width="0.12 mm" color="#RRGGBB"` (굵기는 "숫자 mm" 문자열)
+- **맞닿은 변은 양쪽 칸에 모두 기록**: B1을 빨간 2mm로 바꾸면 위 칸 A1의 아래 변, 오른쪽 칸 B2의 왼쪽 변도 빨간 2mm인 새 borderFill로 바뀜. A2를 이중선으로 바꿨을 때도 A1 오른쪽 변, B2 위 변이 같이 바뀜 → 매핑 도구도 맞닿은 변을 양쪽에 똑같이 써야 함
+- 칸 세로 정렬 = `hp:subList vertAlign` (기본 `CENTER`, 아래 정렬 `BOTTOM`)
+- 이 파일에서 칸 안쪽 여백 3mm, 표 바깥 이중선은 저장되지 않음 (`hasMargin="0"`, 표 borderFill 3 그대로) → 만들 때 적용이 안 된 것으로 보임, 다시 확인 필요
+
+**칸 안 내용** (확인, `tbl_content`): 칸의 `subList` 안에 `hp:p`가 여러 개 들어가고, 수식도 본문과 똑같이 run 안 `hp:equation`
+
+**캡션** (확인, `tbl_caption`)
+```xml
+<hp:caption side="TOP" fullSz="0" width="8504" gap="850" lastWidth="41954">
+  <hp:subList vertAlign="TOP" ...>
+    <hp:p paraPrIDRef="1" ...>
+      <hp:run charPrIDRef="1">
+        <hp:t>표 </hp:t>
+        <hp:ctrl><hp:autoNum num="1" numType="TABLE"><hp:autoNumFormat type="DIGIT" .../></hp:autoNum></hp:ctrl>
+        <hp:t> 실험 결과</hp:t>
+```
+- 캡션은 **표 개체 안**(`outMargin`과 `inMargin` 사이)에 있는 문단. 별도 본문 문단이 아님
+- 번호는 글자가 아니라 자동 번호 컨트롤(`hp:autoNum numType="TABLE"`). 화면의 "표 1"에서 "1"은 XML에 글자로 없음
+- `side` = 캡션 위치, `gap` = 표와의 간격(850 = 3mm), `lastWidth` = 표 폭
+- 캡션을 넣은 파일은 표 바깥 여백이 283 → 141로 바뀜 (원인 미상)
+- 같은 파일에서 글꼴 "한컴바탕"이 추가되며 **글꼴 목록 맨 앞(id 0)에 들어가고 기존 글꼴 id가 1씩 밀림**. charPr의 `fontRef`도 모두 새 번호로 바뀜 → 글꼴 목록은 끝에 추가되는 방식이 아님 (paraPr·borderFill과 다름)
+- **평가 코드 영향** (확인): `hwpx_parse.py`는 표 안에서 `hp:tr`만 훑어서 캡션 문단을 요소로 만들지 않음 → 캡션 글자는 색칠·M1 채점 대상에서 빠짐. 캡션 처리 방식을 정해 평가 코드 수정 필요
+
+**매핑 도구에 쓸 규칙 요약**
+- 표 = 빈 문단의 run 안 `hp:tbl` + 뒤에 `<hp:t/>`. 기본은 자리 차지(`treatAsChar=0`, `PARA`/`COLUMN`, 오프셋 0)
+- 칸은 행 순서·왼쪽부터, 가려진 칸은 생략, 칸마다 주소·병합 수·크기 기록
+- 칸 모양은 borderFill 정의를 모아 번호로 참조, 맞닿은 변은 양쪽에 같은 값
+- 캡션은 표 안 `hp:caption`, 번호는 `hp:autoNum`
+
+---
+
 ## 4. 그리기 개체 (선, 사각형·글상자)
 
 기준 파일: 빈 문서에 **선 1개 + 글자가 들어 있는 사각형(글상자) 1개**를 추가한 문서
@@ -536,6 +610,11 @@ header 내부: `style → paraPr / charPr`, `charPr → fontRef → font`, `char
 - [ ] 사각형 `ratio` = 모서리 곡률인지 (둥근 사각형과 비교 필요)
 - [ ] `treatAsChar="1"`(글자처럼 취급)일 때 바깥 문단 lineseg가 어떻게 바뀌는지
 - [ ] ZIP 규칙 세 가지(폴더째 압축, mimetype 순서, mimetype 무압축) 중 어느 것이 열리지 않는 직접 원인인지 (하나씩 어긴 파일로 비교 필요)
+- [ ] 표를 쪽 기준(`vertRelTo="PAPER"`)으로 고정했을 때, 글자처럼 취급(`treatAsChar="1"`)일 때의 XML (3.11)
+- [ ] 칸 안쪽 여백을 바꾼 칸(`hasMargin="1"`?), 표 바깥 테두리를 바꾼 표의 XML (3.11, `tbl_style`에서 저장 안 됨)
+- [ ] `cellSz` 높이가 내용보다 작을 때(`tbl_float` 282 = 1mm) 한글이 최소 높이로 늘리는지
+- [ ] 캡션을 넣으면 표 바깥 여백이 283 → 141로 바뀌는 이유
+- [ ] 새 글꼴이 글꼴 목록 맨 앞에 들어가는 규칙 (이름순인지, 사용 순인지)
 
 ---
 
@@ -554,6 +633,7 @@ header 내부: `style → paraPr / charPr`, `charPr → fontRef → font`, `char
 - 2026-11-11: 3.10 "색 바꾸기와 PDF의 색 값" 추가 (색 넣는 위치, PDF가 색 값을 정확히 담음, PNG 방식의 한계), 부록 A "한글 자동화로 PDF 저장" 추가, 미확인 항목 1개 추가 및 2개 갱신
 - 2026-11-17: 3.10에 밑줄이 글자 칸 아래로 나오는 점, 색칠 전후 글자 위치 비교 결과 추가, 미확인 항목 2개 추가
 - 2026-11-19: 부록 A에 PDF 저장 방식 변경(SaveAs PDF), 0바이트 멈춤 재시도, 보안 모듈 재등록 실패 추가
+- 2026-11-22: 3.11 "표" 추가 (구조, 기본 배치 = 자리 차지, 칸 크기, 병합, 테두리·배경, 칸 안 내용, 캡션, 평가 코드가 캡션을 빠뜨리는 문제), 미확인 항목 5개 추가
 
 ---
 
