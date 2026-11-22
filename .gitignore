@@ -6,7 +6,7 @@ data/*
 # ── 평가 중간 파일 (렌더링·구역, 크고 다시 만들 수 있음) ──
 results/*/work/
 results/*/pred/
-results/selfcheck*/docs/
+results/*/docs/
 
 # ── 한글 보안 모듈 (한컴에서 직접 받기, README 참고) ──
 *.dll
