@@ -441,10 +441,13 @@ hp:p (표를 붙인 문단, 글자는 없음)
 - 기본으로 만든 표: `treatAsChar="0"`(글자처럼 취급 아님), `textWrap="TOP_AND_BOTTOM"`(자리 차지), `vertRelTo="PARA"`, `horzRelTo="COLUMN"`, `flowWithText="1"`, 오프셋 0 → 붙은 문단 위치에서 단 폭으로 놓이고 글과 함께 흐름
 - 표 폭 = 본문 폭 − 바깥 여백 좌우 = 42520 − 283 × 2 = **41954**
 - 다음 문단의 `vertpos` = 표 높이 + 바깥 여백 위아래 (23506 + 566 = 24072) → 자리 차지 표는 줄 배치에 그대로 반영됨
-- `tbl_float`(가로 50mm·세로 100mm로 옮긴 표): 기준은 그대로 `PARA`/`COLUMN`이고 `horzOffset="14173"`(50mm), `vertOffset="28346"`(100mm)만 바뀜. 쪽 기준(`PAPER`)으로 바꾼 표는 미확인
+- 처음 `tbl_float`(가로 50mm·세로 100mm로 옮긴 표): 기준은 그대로 `PARA`/`COLUMN`이고 `horzOffset="14173"`(50mm), `vertOffset="28346"`(100mm)만 바뀜
+- 다시 만든 `tbl_float`(11-23, 기준을 "쪽"으로): **`vertRelTo="PAGE"`, `horzRelTo="PAGE"`**, 오프셋 50·100mm, `textWrap="TOP_AND_BOTTOM"`·`flowWithText="1"`은 그대로. 표를 붙인 문단 다음 문단이 `vertpos=1600`(한 줄 아래)에서 시작 → 쪽 기준 표는 붙은 자리의 글 흐름을 밀지 않음
+- `tbl_inline`(11-23, 글자처럼 취급): **`treatAsChar="1"`, `vertRelTo="PARA"`, `horzRelTo="PARA"`**. 표를 붙인 문단의 줄 하나가 표 높이만큼 커짐 (`vertsize` 16997 = 표 높이 16431 + 바깥 여백 566, `baseline` = 85%). 다음 문단은 그 줄 + 줄 간격 600 아래(17597)에서 시작 → 표가 큰 글자 하나처럼 줄에 들어감
+- 기준 값: 한글의 "쪽" = `PAGE`, 4.4의 글상자·선(용지 기준)은 `PAPER` → "종이" = `PAPER`로 추정. 두 기준의 원점 차이(종이 왼쪽 위 vs 본문 영역 왼쪽 위)는 미확인
 
 **크기** (확인)
-- 열 너비·행 높이 목록은 따로 없고 **칸마다 `cellSz`**로 저장. 표 `sz` = 칸 크기의 합 (`tbl_size`: 칸 30 × 20mm = 8503 × 5669, 표 17006 × 11338)
+- 열 너비·행 높이 목록은 따로 없고 **칸마다 `cellSz`**로 저장. 같은 열의 칸은 너비가, 같은 행의 칸은 높이가 같음. 표 `sz` = 한 행의 너비 합 × 한 열의 높이 합 (`tbl_size` 다시 만든 파일: 1열 30mm = 8503, 2열 60mm = 17007, 1행 20mm = 5669, 2행 40mm = 11338 → 표 25510 × 17007)
 - 칸 안쪽 여백 기본값 좌우 510(1.8mm)·위아래 141(0.5mm), 표 바깥 여백 283(1mm)
 
 **병합** (확인, `tbl_merge` 3×3)
@@ -457,7 +460,9 @@ hp:p (표를 붙인 문단, 글자는 없음)
 - 테두리 종류·굵기·색: `type="SOLID|DOUBLE_SLIM…" width="0.12 mm" color="#RRGGBB"` (굵기는 "숫자 mm" 문자열)
 - **맞닿은 변은 양쪽 칸에 모두 기록**: B1을 빨간 2mm로 바꾸면 위 칸 A1의 아래 변, 오른쪽 칸 B2의 왼쪽 변도 빨간 2mm인 새 borderFill로 바뀜. A2를 이중선으로 바꿨을 때도 A1 오른쪽 변, B2 위 변이 같이 바뀜 → 매핑 도구도 맞닿은 변을 양쪽에 똑같이 써야 함
 - 칸 세로 정렬 = `hp:subList vertAlign` (기본 `CENTER`, 아래 정렬 `BOTTOM`)
-- 이 파일에서 칸 안쪽 여백 3mm, 표 바깥 이중선은 저장되지 않음 (`hasMargin="0"`, 표 borderFill 3 그대로) → 만들 때 적용이 안 된 것으로 보임, 다시 확인 필요
+- **칸 안쪽 여백** (다시 만든 파일, 11-23): 여백을 지정한 칸만 `hasMargin="1"`이고 `cellMargin`에 값이 들어감 (A2: 상하좌우 850 = 3mm). 나머지 칸은 `hasMargin="0"`, `cellMargin`은 표의 `inMargin`과 같은 기본값
+- **표 바깥 테두리** (다시 만든 파일): 표 자체의 `borderFillIDRef`(3)는 그대로이고, **바깥에 닿은 칸들의 바깥 변**이 이중선으로 바뀜 (A1의 위·왼쪽, A2의 위·오른쪽, B1의 왼쪽·아래, B2의 오른쪽·아래). 즉 표 테두리도 칸 테두리로 저장됨 → 매핑 도구는 표 바깥 테두리를 가장자리 칸들의 borderFill로 풀어 씀
+- 처음 파일에서는 안쪽 여백이 저장되지 않았고(셀 탭 "안 여백 지정"을 체크하지 않음) 이중선이 A2 칸 네 변에 들어갔음
 
 **칸 안 내용** (확인, `tbl_content`): 칸의 `subList` 안에 `hp:p`가 여러 개 들어가고, 수식도 본문과 똑같이 run 안 `hp:equation`
 
@@ -483,6 +488,91 @@ hp:p (표를 붙인 문단, 글자는 없음)
 - 칸은 행 순서·왼쪽부터, 가려진 칸은 생략, 칸마다 주소·병합 수·크기 기록
 - 칸 모양은 borderFill 정의를 모아 번호로 참조, 맞닿은 변은 양쪽에 같은 값
 - 캡션은 표 안 `hp:caption`, 번호는 `hp:autoNum`
+
+### 3.12 그림 (2026-11-23)
+
+기준 파일: `pic_inline`(글자처럼 취급), `pic_float`(쪽 기준). 같은 PNG(4096 × 4096 px, 300 DPI, 약 20MB)
+
+**파일 안 저장** (확인)
+- 그림 파일은 ZIP 안 **`BinData/image1.png`**에 원본 그대로, **무압축(stored)**으로 저장. ZIP 순서는 `header.xml` 다음, `section0.xml` 앞
+- `Contents/content.hpf`의 manifest에 등록: `<opf:item id="image1" href="BinData/image1.png" media-type="image/png" isEmbeded="1" hashkey="…"/>`
+- `hashkey`는 파일의 MD5·SHA1이 아님 (계산 방법 미상). `colorize.py`가 hashkey 없이 그림을 등록한 파일도 한글에서 정상 렌더링됨 (자기 확인 10개 1.0) → **hashkey는 생략 가능**
+- 확장자 대소문자는 넣은 파일을 따르는 것으로 보임 (`pic_float`은 `image1.PNG`)
+- header.xml은 바뀌지 않음 (그림은 header에 등록하지 않음)
+
+**XML 구조** (확인)
+```
+hp:run
+├─ hp:pic  numberingType="PICTURE" textWrap="SQUARE"(어울림) instid
+│  ├─ hp:offset, hp:orgSz, hp:curSz, hp:flip, hp:rotationInfo, hp:renderingInfo(이동·크기·회전 행렬)
+│  ├─ hc:img binaryItemIDRef="image1"      ← content.hpf의 item id
+│  ├─ hp:imgRect (pt0~pt3 = 원래 크기의 네 꼭짓점)
+│  ├─ hp:imgClip left right top bottom     ← 자르기 (안 자르면 0 ~ imgDim)
+│  ├─ hp:inMargin, hp:imgDim dimwidth dimheight, hp:effects
+│  ├─ hp:sz, hp:pos, hp:outMargin
+│  └─ hp:shapeComment "그림입니다. 원본 그림의 이름: … 크기: 가로 4096pixel…"
+└─ hp:t/
+```
+- 자식 순서는 4.3 도형과 같은 틀 (`offset → orgSz → curSz → … → sz → pos → outMargin → shapeComment`)
+
+**크기 단위** (확인)
+| 값 | 의미 | 이 파일 |
+|---|---|---|
+| `orgSz` | 원래 크기 = 픽셀 ÷ DPI × 7200 | 98280 (4096 px ÷ 300 DPI, 346.7mm) |
+| `imgDim` | 픽셀 × 75 (= 96 DPI 기준 HWPUNIT) | 307200 |
+| `curSz` = `sz` | 문서에 보이는 크기 | 42520 × 42527 (본문 폭에 맞춰 줄어듦) |
+| `scaMatrix` | curSz ÷ orgSz | 0.4326 |
+
+- 추가 확인 (11-23, `apple_400.png` 400 × 400 px, DPI 정보 없음 → 96 DPI로 취급): `imgDim` 30000 = 400 × 75 (확인)
+- **`orgSz`는 "넣을 때의 크기"**: 넣으면서 크기를 정하면 그 크기가 `orgSz`가 되고 `curSz="0 0"`(넣은 뒤 변경 없음), `scaMatrix` 1 (`pic_twice` 첫 그림 23965, `pic_in_out_cell` 바깥 그림 10458). 넣은 뒤 크기를 바꾸면 `curSz` = 새 크기, `scaMatrix` = `curSz ÷ orgSz` (`pic_twice` 둘째 그림 0.684). 가로세로 비율을 다르게 바꾸면 e1·e5가 달라짐 (`pic_resize_crop` 0.200 / 0.519)
+- **보이는 크기는 항상 `sz`**. 매핑 도구는 `orgSz` = `sz`, `curSz` = 0 0, `scaMatrix` = 단위행렬로 쓰는 것이 가장 단순 (한글이 "넣을 때 크기 그대로"로 저장하는 형태와 같음)
+- **자르기** = `imgClip`, 단위는 `imgDim`과 같은 픽셀 × 75. `pic_resize_crop`: `right="19082" bottom="16487"` (전체 30000 중 오른쪽 약 36%, 아래 약 45%를 잘라냄). 안 자르면 0 ~ imgDim
+- **같은 그림 두 번** (`pic_twice`): `BinData/image1.png` 하나만 저장되고 두 `hp:pic`이 같은 `binaryItemIDRef="image1"`을 참조
+- **표 칸 안 그림** (`pic_in_out_cell`): 칸 `subList > hp:p > hp:run > hp:pic`. 본문과 같은 구조 (칸 안 그림은 글자처럼 취급 `PARA`/`PARA`)
+- 배치 기본값은 넣는 방법에 따라 다름: `pic_twice`·`pic_in_out_cell` 바깥 그림은 `PAPER`/`PAPER`(종이 기준) + 어울림, `pic_resize_crop`은 글자처럼 취급 + `TOP_AND_BOTTOM`
+- **그림 캡션** (`pic_caption`): 표 캡션과 같은 구조. `hp:pic`의 **마지막 자식**(`shapeComment` 뒤)에 `hp:caption side="BOTTOM"`, 번호는 `hp:autoNum numType="PICTURE"`, 캡션 문단은 스타일 22(캡션)·paraPr 19. 표는 `outMargin`과 `inMargin` 사이였던 것과 위치만 다름
+- 평가 코드: 그림 캡션도 요소로 만들지 않음 (`hwpx_parse.py`로 확인, 그림 1개만 나옴)
+
+**배치** (확인)
+- 그림 기본 `textWrap="SQUARE"`(어울림). 표(`TOP_AND_BOTTOM`)와 다름
+- 글자처럼 취급: `treatAsChar="1"`, `PARA`/`PARA`. 붙은 문단의 줄 높이 = 그림 높이 (`vertsize` 42527, `baseline` 85%)
+- 쪽 기준: `treatAsChar="0"`, `PAGE`/`PAGE`, 오프셋 0 (쪽 왼쪽 위). 붙은 문단의 글자가 그림 아래(`vertpos` 42527)에서 시작 → 본문 폭 전체를 차지하는 어울림 그림이 글을 밀어냄
+
+### 3.13 머리말·꼬리말·쪽 번호 (2026-11-23, `head_foot`)
+
+- 셋 다 **첫 문단의 둘째 run(secPr·colPr 다음 run) 안 컨트롤**. 순서: `pageNum` → `header` → `footer` → `<hp:t/>`
+```xml
+<hp:ctrl><hp:pageNum pos="BOTTOM_CENTER" formatType="DIGIT" sideChar="-"/></hp:ctrl>
+<hp:ctrl><hp:header id="1" applyPageType="BOTH">
+  <hp:subList vertAlign="TOP" textWidth="42520" textHeight="4252"> <hp:p paraPrIDRef="9" styleIDRef="14"> … </hp:p> </hp:subList>
+</hp:header></hp:ctrl>
+<hp:ctrl><hp:footer id="2" applyPageType="BOTH"> <hp:subList vertAlign="BOTTOM" …> … </hp:subList> </hp:footer></hp:ctrl>
+```
+- 머리말·꼬리말 안은 본문과 같은 `hp:p` (스타일 14 "머리말", 글자 모양 2 = 9pt 돋움). `textWidth` = 본문 폭, `textHeight` = 머리말 높이(15mm)
+- `applyPageType="BOTH"` = 양쪽(홀·짝) 쪽에 적용
+- 쪽 번호는 글자가 아니라 `pageNum` 컨트롤 하나: 위치 `pos`, 숫자 형식 `formatType`, 앞뒤 꾸밈 `sideChar="-"` → 화면 "- 1 -". 쪽 번호 글자는 XML에 없음
+- 평가 코드는 머리말·꼬리말과 그 안 문단을 요소로 읽음 (확인). 쪽 번호는 요소가 아님
+
+### 3.14 각주·미주 (2026-11-23, `footnote`)
+
+- 본문 문단의 run 안 컨트롤: `hp:ctrl > hp:footNote` / `hp:endNote` (`number`, `suffixChar="41"` = ")", `instId`)
+- 안에 `subList > hp:p` (스타일 15 각주 / 16 미주, paraPr 10, 글자 모양 3 = 9pt 바탕). 내용 문단 맨 앞에 번호 컨트롤 `hp:autoNum numType="FOOTNOTE|ENDNOTE"`가 있고 그 뒤에 글자
+- 이 파일에서는 컨트롤이 run 안에서 **문장 글자보다 앞**에 있음 (문장 앞에 넣었는지, 한글이 앞에 두는지는 미확인)
+- 평가 코드는 각주·미주를 붙은 문단의 자식으로 읽음 (확인)
+
+### 3.15 탭·글머리표·문단 번호 (2026-11-23, `tab_bullet_list`)
+
+- **탭**: `hp:t` 안 `<hp:tab width="4000" leader="0" type="1"/>` (줄바꿈 `hp:lineBreak`처럼 글자 사이에 들어가는 요소). `width`는 실제 띄운 폭
+- **글머리표·문단 번호는 문단 모양(paraPr)의 `hh:heading`으로 지정**, 문단 XML에는 표시가 없음
+  | 문단 | paraPr `heading` |
+  |---|---|
+  | 보통 | `type="NONE"` |
+  | 글머리표 | `type="BULLET" idRef="1" level="0"` → header `hh:bullets`의 bullet id 1 |
+  | 번호 | `type="NUMBER" idRef="2" level="0"` → header `hh:numberings`의 numbering id 2 |
+  | 하위 번호 | 같은 numbering, `level="1"`, `level="2"` (수준마다 paraPr가 따로 생김) |
+- 글머리표 정의: `hh:bullets`가 `numberings`와 `paraProperties` 사이에 새로 생김. `char`는 사용자 정의 영역 글자(U+F06C, 기호 글꼴의 ●로 추정)
+- 번호 정의: 새 `hh:numbering id="2"` 추가 (id 1은 기본 개요 번호). `paraHead`의 `level`은 1부터, 형식 `^1.`, `^1.^2.` … (2.8과 같은 `^n` 규칙). paraPr의 `level`은 0부터 → paraHead `level` = paraPr `level` + 1
+- 번호 숫자·글머리 기호 글자는 XML에 없음 (한글이 그림)
 
 ---
 
@@ -568,6 +658,15 @@ hp:drawText (lastWidth = 사각형 폭)
 
 ---
 
+### 4.6 타원 (2026-11-23, `ellipse`)
+
+- `hp:ellipse` (`hasArcPr="0" arcType="NORMAL"`), 사각형과 같은 공통 틀: `offset → orgSz → curSz → flip → rotationInfo → renderingInfo → lineShape → fillBrush → shadow → (타원 좌표) → sz → pos → outMargin → shapeComment`
+- 타원 좌표: `hc:center`(중심), `hc:ax1`(오른쪽 끝), `hc:ax2`(위쪽 끝) — 크기 33846 × 16870이면 center (16923, 8435), ax1 (33846, 8435), ax2 (16923, 0). `start1/end1/start2/end2`는 호(arc)용으로 보이는 큰 쓰레기 값 (호가 아닐 때 무시되는 것으로 추정)
+- 테두리 `lineShape color="#0000FF" width="33"`(0.12mm), 채우기 `hc:fillBrush > hc:winBrush faceColor="#D9D9D9"`
+- 기본 배치: 글 앞으로(`IN_FRONT_OF_TEXT`), 종이 기준(`PAPER`), `flowWithText="0"`, `allowOverlap="1"` (4장 선·글상자와 같음)
+
+---
+
 ## 5. 두 파일 간 참조
 
 | section0.xml | → header.xml |
@@ -610,8 +709,11 @@ header 내부: `style → paraPr / charPr`, `charPr → fontRef → font`, `char
 - [ ] 사각형 `ratio` = 모서리 곡률인지 (둥근 사각형과 비교 필요)
 - [ ] `treatAsChar="1"`(글자처럼 취급)일 때 바깥 문단 lineseg가 어떻게 바뀌는지
 - [ ] ZIP 규칙 세 가지(폴더째 압축, mimetype 순서, mimetype 무압축) 중 어느 것이 열리지 않는 직접 원인인지 (하나씩 어긴 파일로 비교 필요)
-- [ ] 표를 쪽 기준(`vertRelTo="PAPER"`)으로 고정했을 때, 글자처럼 취급(`treatAsChar="1"`)일 때의 XML (3.11)
-- [ ] 칸 안쪽 여백을 바꾼 칸(`hasMargin="1"`?), 표 바깥 테두리를 바꾼 표의 XML (3.11, `tbl_style`에서 저장 안 됨)
+- [ ] `PAGE`(쪽)와 `PAPER`(종이) 기준의 원점 차이: 같은 오프셋으로 놓았을 때 렌더링 위치 비교 필요
+- [ ] 그림 manifest의 `hashkey` 계산 방법 (생략해도 열림은 확인)
+- [ ] 각주·미주 컨트롤이 문장 앞에 오는 이유 (문장 끝에 넣으면 run 안 위치가 어디인지)
+- [ ] 타원의 `start1/end1/start2/end2` 값을 아무 값(예: 0)으로 써도 되는지
+- [ ] 글머리표 기호 U+F06C가 어느 글꼴의 어떤 모양인지, 다른 기호를 고르면 바뀌는 값
 - [ ] `cellSz` 높이가 내용보다 작을 때(`tbl_float` 282 = 1mm) 한글이 최소 높이로 늘리는지
 - [ ] 캡션을 넣으면 표 바깥 여백이 283 → 141로 바뀌는 이유
 - [ ] 새 글꼴이 글꼴 목록 맨 앞에 들어가는 규칙 (이름순인지, 사용 순인지)
@@ -634,6 +736,8 @@ header 내부: `style → paraPr / charPr`, `charPr → fontRef → font`, `char
 - 2026-11-17: 3.10에 밑줄이 글자 칸 아래로 나오는 점, 색칠 전후 글자 위치 비교 결과 추가, 미확인 항목 2개 추가
 - 2026-11-19: 부록 A에 PDF 저장 방식 변경(SaveAs PDF), 0바이트 멈춤 재시도, 보안 모듈 재등록 실패 추가
 - 2026-11-22: 3.11 "표" 추가 (구조, 기본 배치 = 자리 차지, 칸 크기, 병합, 테두리·배경, 칸 안 내용, 캡션, 평가 코드가 캡션을 빠뜨리는 문제), 미확인 항목 5개 추가
+- 2026-11-23: 3.11에 다시 만든 `tbl_size`(열 너비)·`tbl_float`(쪽 기준 `PAGE`)·`tbl_inline`(글자처럼 취급) 결과, `tbl_style` 설명 정정. 3.12 "그림" 추가 (BinData·content.hpf 등록, 크기 단위, 배치) / 다시 만든 `tbl_style`로 칸 안쪽 여백(`hasMargin`)과 표 바깥 테두리(가장자리 칸 변) 확인
+- 2026-11-23: 3.12에 그림 크기 변경·자르기·같은 그림 두 번·칸 안 그림·그림 캡션 추가, 3.13 "머리말·꼬리말·쪽 번호", 3.14 "각주·미주", 3.15 "탭·글머리표·문단 번호", 4.6 "타원" 추가, 미확인 3개 추가
 
 ---
 
