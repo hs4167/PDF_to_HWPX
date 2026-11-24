@@ -20,6 +20,9 @@
 규칙:
     - 글자도 개체도 없는 빈 문단은 요소에서 뺀다 (렌더링되지 않아 구역이 없음)
     - 개체만 붙어 있고 글자가 없는 문단도 문단 요소로는 빼고, 개체만 요소로 남긴다
+    - 표·그림·도형의 캡션(hp:caption) 안 문단은 그 개체를 parent로 하는 문단 요소 (2026-11-23)
+    - 고정폭 빈칸(hp:fwSpace)은 빈칸 한 칸으로 읽는다 (2026-11-23)
+    - 자동 번호(hp:autoNum, 캡션·각주 번호)는 보이는 번호 글자로 읽는다. 쪽 번호는 제외 (2026-11-23)
 """
 import argparse
 import json
@@ -97,12 +100,31 @@ def paragraph_runs(p: ET.Element):
                         buf += "\n"
                     elif sname == "tab":
                         buf += "\t"
+                    elif sname == "fwSpace":
+                        buf += " "
                     buf += sub.tail or ""
                 if buf:
                     runs.append((buf, cp))
+            elif name == "ctrl":
+                num = auto_number_text(child)
+                if num:
+                    runs.append((num, cp))
             elif name in OBJECT_KINDS:
                 objects.append(([ci, ri], child))
     return runs, objects
+
+
+def auto_number_text(ctrl: ET.Element) -> str:
+    """캡션·각주의 자동 번호(hp:autoNum)를 화면에 보이는 글자로 ("표 1"의 1, 각주 "1)").
+    쪽 번호(numType=PAGE)는 쪽마다 달라 XML 값으로 알 수 없으므로 뺀다."""
+    for an in ctrl:
+        if local(an.tag) != "autoNum" or an.get("numType") == "PAGE":
+            continue
+        fmt = an.find(HP + "autoNumFormat")
+        pre = fmt.get("prefixChar", "") if fmt is not None else ""
+        suf = fmt.get("suffixChar", "") if fmt is not None else ""
+        return f"{pre}{an.get('num', '')}{suf}"
+    return ""
 
 
 def geometry(obj: ET.Element) -> dict:
@@ -182,6 +204,10 @@ class Parser:
         if name == "rect" and has_text:
             kind = "textbox"
         e = self.new(node=o, kind=kind, parent=parent, section=section, path=path, geom=geometry(o))
+        # 캡션: 개체 안 hp:caption의 문단 → 이 개체가 parent (표는 tr보다 앞, 그림·도형은 맨 끝에 있음)
+        for i, c in enumerate(o):
+            if local(c.tag) == "caption":
+                self.walk(c, path + [i], e.eid, section)
         if name == "equation":
             sc = o.find(HP + "script")
             e.script = (sc.text or "") if sc is not None else ""
