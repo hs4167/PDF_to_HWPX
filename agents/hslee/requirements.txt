@@ -1,0 +1,4 @@
+# agents/hslee (WSL, uv) — pi 자체는 npm으로 설치 (README 참고)
+pymupdf      # 입력 PDF → 쪽 PNG, 그림 잘라내기
+lxml         # mapping/ir2hwpx.py
+jsonschema   # mapping/ir2hwpx.py 검사

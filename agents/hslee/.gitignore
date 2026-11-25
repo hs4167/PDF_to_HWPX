@@ -1,0 +1,5 @@
+# pi 에이전트 폴더(PI_CODING_AGENT_DIR)에 생기는 인증·세션 파일
+pi/auth.json
+pi/sessions/
+pi/models-store.json
+.venv/
