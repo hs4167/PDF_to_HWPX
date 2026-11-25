@@ -1,0 +1,8 @@
+# agents/egus05 추가 패키지 (공용 requirements.txt 설치 후 실행)
+requests>=2.31.0
+python-dotenv>=1.0.0
+
+# 사용할 LLM 프로바이더에 맞게 설치 (필요한 것만 설치해도 됨)
+anthropic>=0.40.0
+openai>=1.55.0
+google-genai>=1.0.0

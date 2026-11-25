@@ -1,0 +1,120 @@
+# PDF_to_HWPX (`egus05`) 실험 방법 및 결과 정리
+
+- 기준 환경: Windows, 한글 2024 (`13.0.0.645`), `eval/run_eval.py`
+- 주력 모델: `gemini-4-hydrogen` (`MEDIUM` / `LOW` 비교 후 `LOW`로 통일)
+- 결과 렌더링 PDF 모음: `total_img/`
+
+---
+
+## 1. A안: LLM 직접 OWPML XML 생성 방식
+
+관련 파일: `agents/egus05/prompts.py`, `agents/egus05/hwpx_packager.py`
+
+LLM이 PDF를 보고 `section0.xml`을 직접 생성한 뒤 기본 `header.xml`과 함께 HWPX ZIP 규격으로 패키징하는 방식입니다.
+
+### 1) `direct` (단순 프롬프트 Baseline)
+- **방법**: OCR·CoT·세부 OWPML 문법 없이 PDF 페이지 이미지, 기본 템플릿 요약, 스타일 주입 요약, 쪽 수만 전달해 XML을 생성합니다.
+- **특징**: 모델이 자유롭게 문단·표를 배치해 사람 눈에는 인상이 자연스럽지만, 위치/구역 오차로 IoU 짝짓기가 끊어지면 `M1=0.000`으로 깎입니다.
+- **결과 (5문서)**:
+  - `egus05_h_direct_1122` (`MEDIUM`): `M0=1.00`, Overall **0.1523** (`exam_1` 0.063, `paper_0` 0.227, `legal_0` 0.186, `resume_0` 0.207, `report_0` 0.079)
+  - `egus05_h_direct_low_1125` (`LOW`): `M0=1.00`, Overall **0.1241** (`exam_1` 0.016, `paper_0` 0.181, `legal_0` 0.143, `resume_0` 0.238, `report_0` 0.043)
+
+### 2) `cot_ocr_rules` (Structured CoT + 규칙 + OCR)
+- **방법**: 4단계 CoT(`골격 → 스타일 사전 → 계층/배치 → 체크리스트`), `CORE_HWPX_RULES`(OWPML 문법), PyMuPDF 추출 텍스트·좌표를 함께 제공합니다.
+- **결과 (5문서)**:
+  - `egus05_h_cot_1122` (`MEDIUM`): `M0=1.00`, Overall **0.2538** (`exam_1` 0.074, `paper_0` 0.455, `legal_0` 0.302, `resume_0` 0.299, `report_0` 0.139)
+  - `egus05_h_cot_low_1125` (`LOW`): `M0=0.80`, Overall **0.1473** (`exam_1` 0.104, `paper_0` 0.307, `legal_0` 0.000 [`M0=0`], `resume_0` 0.228, `report_0` 0.097)
+
+### 3) A안 + ReAct 시각 피드백 (`h_react`)
+- **방법**: 1차 생성본을 한글 2024로 렌더링한 뒤 원본 PDF와 비교한 **SSIM·평균 세로 오차(`|dy|`)·쪽 수**를 보고 XML을 1라운드 수정합니다.
+- **결과 (5문서)**:
+  - `egus05_h_react_1124` (`MEDIUM`): `M0=0.80`, Overall **0.2955** (`exam_1` 0.211, `paper_0` 0.599, `legal_0` 0.643, `resume_0` 0.000 [`M0=0`])
+  - `egus05_h_react_low_1125` (`LOW`): `M0=1.00`, Overall **0.2416** (`exam_1` 0.059, `paper_0` 0.340, `legal_0` 0.194, `resume_0` **0.489**, `report_0` 0.127)
+
+---
+
+## 2. B안: 중간 JSON + 결정론적 OWPML 매핑 방식
+
+관련 파일: `agents/egus05/prompts_json.py`, `agents/egus05/json_to_hwpx.py`
+
+LLM에게 복잡한 XML 태그·속성 생성을 맡기지 않고 **내용·계층·스타일·배치 JSON(v0.1)** 만 출력하게 한 뒤, Python(`json_to_hwpx.py`)이 `header.xml`·`section0.xml`·ZIP을 결정론적으로 조립합니다.
+- **무료 로컬 OCR 결합**: Upstage API 크레딧 소진(`403`) 이후 `RapidOCR + pymupdf4llm + PyMuPDF find_tables` 조합으로 OCR 비용 \$0을 달성했습니다.
+
+### 4) B안 기본 + ReAct (`egus05_b_json_1124`)
+- **결과 (3문서, `LOW`)**: `M0=1.00`, Overall **0.4026** (`exam_1` 0.285, `resume_0` **0.619**, `report_0` 0.304, `NoM4a=0.4783`)
+- **의의**: `LOW` 모델에서도 XML 문법 오류 없이 **`M0=1.00`** 을 안정적으로 보장하며, `direct`(`LOW` 0.1241) 대비 하네스 효과가 가장 뚜렷하게 나타났습니다.
+
+---
+
+## 3. Phase 1–4 확장 파이프라인 (`v4` 계열)
+
+관련 파일: `agents/egus05/pdf_geometry.py`, `agents/egus05/equation_engine.py`, `agents/egus05/self_feedback.py`
+
+B안에 정밀 벡터 기하 추출, 수식 엔진, 2-Pass 구조화, SSIM Hill-Climbing 안전장치를 결합한 파이프라인입니다.
+
+### 5) `v4_best` (`--no-patch-react`, 전체 JSON 수정형 ReAct)
+- **방법**: ReAct 라운드에서 패치 대신 JSON 전체를 재작성하고, SSIM/`|dy|`가 개선될 때만 반영합니다.
+- **결과 (`egus05_v4_best_low_1125`, `LOW`, 3문서)**: `M0=1.00`, Overall **0.3253** (`exam_1` 0.140 [`M1=0.367`], `resume_0` 0.466, `report_0` **0.370** [`M3=0.660`, `M5=0.439`, `M6=0.460`, `M7=0.254`])
+
+### 6) `v4_examfix` (자동 쪽 나눔 보정)
+- **방법**: 다중 페이지 문서에서 `bbox.page`가 바뀔 때 `json_to_hwpx.py`가 자동으로 `pageBreak="1"`을 삽입해 1·2쪽 겹침을 방지합니다.
+- **결과 (`egus05_v4_examfix_1124`, `MEDIUM`, `exam_1`)**: `M0=1.00`, Overall **0.1452** (평균 `|dy|` `15.63 → 5.26mm`, 시각적 배치 크게 개선)
+
+### 7) `v4_full` (`--two-pass` + 패치형 ReAct)
+- **방법**: Pass 1에서 다단·영역 골격을 확정한 뒤 Pass 2에서 정밀 JSON을 생성하고, ReAct에서는 변경할 블록만 패치(`apply_json_patch`)합니다.
+- **결과 (3문서)**:
+  - `egus05_v4_full` (`MEDIUM`): `M0=1.00`, Overall **0.2961** (`M7` `0.161 → 0.338`, `resume_0 M7=0.443`)
+  - `egus05_v4_full_low_1125` (`LOW`): `M0=1.00`, Overall **0.2991** (`exam_1` 0.109, `resume_0` 0.446 [`M7=0.408`], `report_0` 0.342) — `MEDIUM`과 `LOW` 성능이 동일 수준으로 유지됨
+
+---
+
+## 4. 한글 2024 실측 OWPML 규칙(`docs/실험 기록.md`) 반영
+
+### 8) 단위·표 배치 보정 (`$0` 재빌드)
+- **`egus05_b_json_rulefix_1125`**: `paraPr` `case=1x / default=2x` HWPUNIT, `flow` 표 `treatAsChar="0"`, `fixed` 표 `PAGE/PAGE` 적용 → Overall **0.209** (`exam_1` 0.299 [`M1=0.920`], `resume_0` 0.116, `report_0` 0.212). `fixed` 표의 `PAGE` 기준 변경으로 PyMuPDF 좌표(`PAPER` 기준)와 어긋나 `resume_0` 하락.
+- **`egus05_b_json_casefix_1125`**: `fixed` 표 기준만 `PAPER/PAPER`로 복구 → `M0=1.00`, Overall **0.3906** (`exam_1` **0.299** [`M1=0.920`], `resume_0` **0.619**, `report_0` 0.254).
+
+### 9) 확장 OWPML 스키마 반영 (`egus05_b_json_rules_1125`)
+- **방법**: 위/아래첨자(`<hh:supscript/>`/`<hh:subscript/>`), 밑줄 모양(`underlineShape`), `DISTRIBUTE`/`FIXED` 줄간격, `header`/`footer`/`pageNum` 컨트롤, 다단 구분선(`colLine`) 추가.
+- **결과 (`LOW`, 2문서)**: `M0=1.00`, Overall **0.2253**
+  - `report_0`: **0.355** (`M3=0.703`, `M4b=0.500`, `M5=0.437`, `M7=0.293`)
+  - `exam_1`: **0.095** (`colLine`·`pageNumber`는 정상 생성됐으나, `LOW`가 `textbox` 대신 일반 문단/`table`을 선택해 세로가 `3~13mm` 밀리며 IoU 매칭 실패)
+
+---
+
+## 5. 시각적 좌표 그리드 + JSON 골격 틀 (`--grid-frame`) 및 민감도 보정
+
+관련 파일: `agents/egus05/grid_frame.py`, `agents/egus05/self_feedback.py`
+
+`LOW` 모델이 내용(텍스트·수식)은 읽으면서도 `textbox`/`table` 선택이나 세로 위치(`y`)가 밀려 IoU 매칭이 끊어지는 문제를 줄이기 위해 도입했습니다.
+
+### 10) `--grid-frame` 1차 (`egus05_b_grid_low_1125`)
+- **방법**:
+  1. 페이지 이미지 위에 **10/20mm 파란색 좌표 눈금선**과 `pdf_geometry` 실측 라벨(`[BOX_i]`, `[TBL_i]`, `[LINE_i]`, `[FIG_i]`)을 오버레이해 전달
+  2. `pdf_geometry` 실측 `bbox`가 채워진 **JSON 골격 틀(Skeleton Frame)**을 함께 제공해 슬롯 채우기 유도
+  3. 상단 전체 폭 `fixed` 헤더가 있으면 `margin.top`을 그 아래로 자동 보정 (`pdf_geometry.py` `table_id` KeyError도 함께 수정)
+- **결과 (`LOW`, 5문서)**: `M0=1.00`, 5문서 평균 **0.3667** (`exam_1` 0.092, `paper_0` **0.447** [`M1=0.732`], `legal_0` 0.370 [`M1=0.755`], `resume_0` **0.507** [`M1=0.759`], `report_0` **0.418** [`M3=0.700`])
+
+### 11) 민감도·산수 예시 + `$0` 반복 수치 보정 루프 (`b_grid_v2` → `b_grid_v3`)
+- **방법**:
+  - ReAct 프롬프트에 **변화량 민감도 예시**(10pt 1줄 ≈ 5.6mm, `lineSpacing` 10% ≈ 10줄당 3.5mm, `margin_delta.top` 이동량) 추가
+  - ReAct에서도 그리드 오버레이 이미지를 함께 비교하고, 이후 추가 LLM 호출 없이(`$0`) 최대 2회 `렌더링 → dy_top/mean_dy 측정 → margin/lineSpacing 보정` 루프(`run_grid_numeric_calibration`) 실행
+- **결과 (`LOW`, 3문서: `exam_1`, `legal_0`, `report_0`)**:
+  - `egus05_b_grid_v2_low_1125` (ReAct `bounds` 오타로 1차 생성만 평가): `report_0` **0.559** (`M1=0.932`, `M3=0.692`, `M6=0.434` — 역대 최고), `exam_1` 0.079, `legal_0` 0.067
+  - `egus05_b_grid_v3_low_1125` (오타 수정 후 ReAct + `$0` 수치 보정 정상 작동): `M0=1.00`, 3문서 평균 **0.3207** — **`legal_0` 0.413** (`|dy|` `51.86→5.23mm` 수렴, `M1=0.789`, `M7=0.456`), **`report_0` 0.465** (`M3=0.702`, `M6=0.448`), `exam_1` 0.084 (`SSIM=0.9191`, `M5=0.143`)
+
+---
+
+## 6. `LOW` 통일 기준 종합 비교
+
+| 실험 | 방식 | 문서 수 | M0 통과율 | Overall 평균 |
+|---|---|---|---|---|
+| `egus05_h_direct_low_1125` | A안 Direct | 5 | 1.00 | 0.1241 |
+| `egus05_h_cot_low_1125` | A안 CoT+규칙 | 5 | 0.80 | 0.1473 |
+| `egus05_h_react_low_1125` | A안 CoT+ReAct | 5 | 1.00 | 0.2416 |
+| `egus05_v4_full_low_1125` | B안 2-Pass+패치 ReAct | 3 | 1.00 | 0.2991 |
+| `egus05_v4_best_low_1125` | B안 전체수정 ReAct | 3 | 1.00 | 0.3253 |
+| `egus05_b_grid_low_1125` | **B안 + `--grid-frame` (5장르 전체)** | **5** | **1.00** | **0.3667** |
+| `egus05_b_json_casefix_1125` | B안 + `case/default` 보정 | 3 | 1.00 | 0.3906 |
+| `egus05_b_json_1124` | B안 기본 + ReAct | 3 | 1.00 | **0.4026** |
+
