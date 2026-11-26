@@ -1,7 +1,7 @@
 """평가 지표 M0, M1, M3, M4-a, M4-b, M5 (나머지 지표는 같은 틀에 이어서 추가)
 
 입력: 정답 HWPX + 정답 구역 폴더, 예측 HWPX + 예측 구역 폴더 (둘 다 zonemap.py 출력)
-  - 짝짓기는 match.py 규칙을 그대로 다시 돌린다
+  - 짝짓기는 match.py 규칙(글자 우선, 2026-11-27)을 그대로 다시 돌린다
   - 요소 번호(E0, E1 ...)는 hwpx_parse 순서이므로 HWPX를 다시 읽어 글자 등 내용을 가져온다
 
 사용법 (scripts 폴더에서, 한글 불필요):
@@ -401,7 +401,8 @@ def evaluate(gt_hwpx, gt_dir, pred_hwpx, pred_dir, tau=TAU_MM):
                 "M4b": zero, "M5": zero, "M7": zero}
 
     pred_zones = load_zones(pred_zones_path)
-    r = match(gt_zones, pred_zones)
+    dpi = json.loads((Path(gt_dir) / "zones.json").read_text(encoding="utf-8")).get("dpi", 300)
+    r = match(gt_zones, pred_zones, gt_els, pred_els, gt_dir, pred_dir, dpi=dpi)   # 글자 우선 (match.py)
     s1, rows1 = m1(gt_zones, pred_zones, gt_els, pred_els, r)
     s2, rows2 = m2(gt_zones, pred_zones, gt_els, pred_els, gt_dir, pred_dir, r)
     s3, rows3 = m3(gt_zones, pred_zones, gt_els, pred_els, r)
