@@ -1,0 +1,6 @@
+# agents/sun 추가 패키지 (공용 requirements.txt와 별개로 Mac에서 설치)
+google-genai>=1.0.0
+pymupdf>=1.24.0
+lxml>=5.0.0
+python-dotenv>=1.0.0
+requests>=2.31.0

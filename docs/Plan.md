@@ -598,3 +598,8 @@ TEDS = 1 - \frac{\text{TreeEditDistance}(\text{예측 표},\ \text{정답 표})}
   - 스키마 v0.2 초안 (`mapping/schema/ir_v0.2.schema.json`): 한글 저장 구조와 같은 트리, 스타일 먼저 정의, 관측값 `obs`(PDF에서 읽은 위치·글꼴·선·면, XML에는 넣지 않음), 이름 있는 문단 스타일
   - 매핑 도구 1차 (`mapping/ir2hwpx.py`): 빈 문서 템플릿 위에 스키마의 모든 요소 변환, 오류는 JSON 경로와 함께 출력. 한글에서 열림 확인
   - 평가 철학 점검 후 결정: **M4-a는 엄격하게 유지** (화면에 안 보이는 속성까지 정의 전체 비교, 범위를 보이는 속성으로 좁히지 않음). 매핑 도구는 같은 내용의 정의를 합치지 않음(중복 정의는 M4-b 감점으로 둠). 자기 피드백 도구는 나중에, 수식 크기·탭 폭 대략값은 한글 확인 후 판단, 수식 PUA 해석은 추출 단계에서 문제가 생기면, 고정 배치 남용은 실험하며 확인. 영문 글꼴 따로 지정(`fontLatin`)은 미정
+- **2026-11-26**
+  - 실험 1~3 (`agents/sun/`) 설계 확정: 모델이 `header.xml`·`section0.xml`을 직접 쓰는 방식으로 `direct` → `cot`(구조 분석 먼저) → `ocr`(외부 OCR 결과 추가)를 하나씩만 바꿔 비교. `docs/hwpx xml rule.md`는 프롬프트에 넣지 않음 (4번 실험 담당 별도)
+  - 세 실험 공통 모델: 처음엔 팀원 `egus05`와 같은 `gemini-4-hydrogen`(direct 0.152 / cot_ocr_rules 0.254)으로 정했으나, 무료 등급 키에서 Hydrogen·3.8 Flash가 503(혼잡)만 반환해 **`gemini-3.6-flash`, thinking `MEDIUM`**으로 변경. 팀원 수치와 직접 비교는 안 되고 세 실험끼리만 비교
+  - 3번 OCR 도구: 네이버 CLOVA OCR General (후보: Upstage Document Parse, CLOVA, RapidOCR, PyMuPDF 텍스트 레이어 중 선택)
+  - 세 실험에 똑같이 적용하는 포장 단계: XML 문법·id 참조 검사(실패 시 1회 재요청), `itemCnt`·`fontCnt` 보정, `linesegarray` 비우기, `mapping/template/blank.hwpx` + `tools/pack_hwpx.py`로 묶기
