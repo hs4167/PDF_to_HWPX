@@ -46,6 +46,7 @@ feat: JSON → HWPX 매핑 도구와 스키마 v0.2 추가
 | 파일 | 내용 |
 |---|---|
 | `docs/Plan.md` | 확정 사항: 파이프라인, 스키마 설계 방향, 데이터셋, 지표 정의, 미정 항목, 수정 기록 |
+| `docs/평가지표 정의.md` | 짝짓기 규칙과 M0~M7·Overall 수식 (코드 기준) |
 | `docs/hwpx xml rule.md` | 실험으로 확인한 HWPX XML 규칙 (표 3.11, 그림 3.12, 머리말 3.13, 각주 3.14, 번호 3.15, 글자 모양·탭 3.16, 개요·홀짝 머리말 3.17 등) |
 | `docs/실험 기록.md` | 시행착오와 테스트 결과 (날짜순) |
 | `docs/xml_inventory_dev.md` | 개발용 정답 10개에 나오는 XML 요소 집계 |
@@ -55,7 +56,8 @@ feat: JSON → HWPX 매핑 도구와 스키마 v0.2 추가
 
 ## 지금 상태 (2026-11-25)
 
-- 평가 도구 완료: 개발용 10개 자기 확인 모든 지표 1.0 (`results/selfcheck_dev/`)
+- 평가 도구 완료: 개발용 10개 자기 확인 모든 지표 1.0 (`results/selfcheck_dev/`, IoU 짝짓기 기준)
+- 짝짓기를 글자 우선으로 변경 (2026-11-27, `eval/match.py`, Plan 4.1). WSL에서 정답 구역 캐시로 자기 확인 1.0, Windows `run_eval.py --pred GT` 재확인은 아직
 - XML 규칙 실험 완료: 개발용 정답에 나오는 문법 확인 (바탕쪽·칸 영역·다각형·묶음 개체·OLE는 범위 밖, 감추기·새 번호는 낮은 우선순위)
 - 중간 산출물 스키마 v0.2 초안 (`mapping/schema/ir_v0.2.schema.json`), 매핑 도구 1차 (`mapping/ir2hwpx.py`, 한글에서 열림 확인)
 
