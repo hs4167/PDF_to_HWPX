@@ -1,24 +1,28 @@
-# hslee — pi harness 에이전트
+# hslee — pi SDK 하네스 에이전트
 
-[pi](https://pi.dev) (`@earendil-works/pi-coding-agent`)로 입력 PDF → 중간 산출물 JSON(스키마 v0.2) → HWPX를 만든다.
-지금 단계: **LLM만** (커스텀 도구 없음, pi 기본 도구 read/write/edit만). 다음 단계에서 `extensions/`에 도구를 붙인다.
+[pi](https://pi.dev)의 SDK(`@earendil-works/pi-coding-agent` 1.6.0)를 라이브러리로 써서 입력 PDF → 중간 산출물 JSON(스키마 v0.2) → HWPX를 만든다.
+지금 단계: **LLM만** (커스텀 도구 없음, pi 기본 도구 read/write/edit만). 다음 단계에서 하네스에 도구를 붙인다.
+
+```
+run.py (Python, 실험 진입점)
+ ├ 준비: 저장소 밖 작업 폴더에 input.pdf · page_k.png · schema.json · example.json
+ ├ node harness/agent.ts <config.json>   ← 문서마다 프로세스 하나
+ │    └ pi SDK: 모델 · 도구 · 가드(인라인 확장) · 시스템 프롬프트 · 세션 · 이벤트 기록을 코드로 구성
+ ├ 그림 잘라내기 (crop:p{쪽}:{x},{y},{w},{h} → PNG)
+ ├ mapping/ir2hwpx.py convert() → results/{exp}/pred/{doc}.hwpx
+ └ 기록 정리 → results/{exp}/work/{doc}/, results/{exp}/agent_log.json
+```
 
 ## 설치 (WSL)
 
 ```bash
-npm install -g --ignore-scripts @earendil-works/pi-coding-agent   # Node 22.19 이상
-pi --version
+cd agents/hslee/harness && npm install --ignore-scripts && cd -      # Node 22.19 이상, pi SDK 1.6.0 (package-lock.json 고정)
 uv run --with-requirements agents/hslee/requirements.txt python -c "import pymupdf"   # 파이썬 패키지 확인
 ```
 
-저장소 맨 위 `.env` (커밋 안 됨):
+저장소 맨 위 `.env` (커밋 안 됨): `ANTHROPIC_API_KEY=...`, `OPENROUTER_API_KEY=...`
 
-```
-ANTHROPIC_API_KEY=...
-OPENROUTER_API_KEY=...
-```
-
-pi 설정 폴더는 전역 `~/.pi` 대신 `agents/hslee/pi/`를 쓴다 (`PI_CODING_AGENT_DIR`, 러너가 지정). 모델 이름 확인:
+모델 이름 확인은 전역 pi CLI로 (실행에는 쓰지 않음):
 
 ```bash
 PI_CODING_AGENT_DIR=agents/hslee/pi pi --list-models sonnet
@@ -27,47 +31,62 @@ PI_CODING_AGENT_DIR=agents/hslee/pi pi --list-models sonnet
 ## 실행 (저장소 맨 위에서)
 
 ```bash
-# 1) 작업 폴더·명령만 확인
-uv run --with-requirements agents/hslee/requirements.txt agents/hslee/run.py --exp tmp_dry --docs resume_0 --dry-run
-# 2) 한 문서
-uv run --with-requirements agents/hslee/requirements.txt agents/hslee/run.py --exp hslee_llmonly_1125 --provider anthropic --model {모델} --docs resume_0
-# 3) dev 10개
-uv run --with-requirements agents/hslee/requirements.txt agents/hslee/run.py --exp hslee_llmonly_1125 --provider openrouter --model {모델}
+R="uv run --with-requirements agents/hslee/requirements.txt agents/hslee/run.py"
+$R --exp tmp_dry --docs resume_0 --dry-run                                          # 작업 폴더·하네스 설정만 확인
+$R --exp hslee_llmonly_1128 --provider openrouter --model anthropic/claude-sonnet-5.5 --docs resume_0   # 한 문서
+$R --exp hslee_llmonly_1128 --provider openrouter --model anthropic/claude-sonnet-5.5                   # dev 10개
 ```
 
-평가는 Windows cmd (`eval/`): `python run_eval.py --exp hslee_llmonly_1125 --pred ..\results\hslee_llmonly_1125\pred --split dev`
+| 옵션 | 기본값 | 내용 |
+|---|---|---|
+| `--provider`, `--model` | (필수) | pi의 provider와 모델 id |
+| `--thinking` | `medium` | off · minimal · low · medium · high · xhigh · max |
+| `--prompt` | `llm_only` | `prompts/{이름}.md` |
+| `--dpi` | 300 | 에이전트에 보여 줄 쪽 이미지 DPI |
+| `--timeout` | 1800 | 문서당 초. 넘으면 하네스가 세션을 중단 (`stopReason: timeout`) |
+| `--split test` | 거부 | `--final-test`를 함께 줘야 실행 |
 
-## 동작
+실행 중에는 도구 호출이 한 줄씩 보인다 (`#차례 도구 경로`, 가드 차단은 `[guard]`).
+평가는 Windows cmd (`eval/`): `python run_eval.py --exp {실험} --pred ..\results\{실험}\pred --split dev`
 
-1. 저장소 밖 작업 폴더에 `input.pdf`, `page_k.png`(기본 150 DPI), `schema.json`, `example.json`만 둔다
-2. 그 폴더를 cwd로 `pi -p --mode json --session-dir {작업 폴더 옆} -nc -ne -e extensions/sandbox_guard.ts --no-mcp -na --tools read,write,edit --system-prompt prompts/{prompt}.md`
-3. 에이전트가 쓴 `ir.json`의 그림 `crop:p{쪽}:{x},{y},{w},{h}`(mm)를 PDF에서 잘라 `ir_resolved.json` → `mapping/ir2hwpx.py`의 `convert()` → `results/{exp}/pred/{doc}.hwpx`
-4. `results/{exp}/agent_log.json`: 코드 해시, 모델, 문서별 시간·토큰·비용·성공 여부 (노션 "문서당 시간·비용")
+## 파일
 
 | 파일 | 내용 |
 |---|---|
-| `run.py` | 러너 (`--split test`는 `--final-test` 없으면 거부) |
-| `prompts/llm_only.md` | 시스템 프롬프트 (`--prompt` 로 다른 파일 선택) |
-| `pi/settings.json` | pi 기본 설정 (thinking 기본값) |
-| `extensions/sandbox_guard.ts` | 작업 폴더 밖 접근·허용 외 도구 차단 |
+| `run.py` | 실험 러너 (문서 목록, 작업 폴더, 하네스 호출, 그림 잘라내기, 변환, 기록) |
+| `harness/agent.ts` | pi SDK로 문서 하나 실행. 설정은 `run.py`가 쓴 `config.json` 하나로 받음 |
+| `harness/package.json`, `package-lock.json` | pi SDK 버전 고정 (`node_modules/`는 커밋 안 함) |
+| `extensions/sandbox_guard.ts` | `createSandboxGuard({root, allowed, onBlock})`: 작업 폴더 밖 경로·허용 외 도구 차단 |
+| `prompts/llm_only.md` | 시스템 프롬프트 |
+| `pi/` | pi 인증·모델 캐시 폴더 (자동 생성, 커밋 안 함) |
 
-`results/{exp}/work/{doc}/`에 남는 기록 (입력 PDF·쪽 PNG·스키마는 다시 만들 수 있어 옮기지 않고, 임시 작업 폴더는 지움): `trajectory.html`(pi 세션을 HTML로, 브라우저로 열어 진행 과정 확인), `session.jsonl`(pi 세션 원본), `pi_events_summary.jsonl`(응답별 모델·토큰·비용, 도구 호출 성공 여부), `pi_stderr.txt`, `ir.json`, `convert_errors.txt`(실패 시).
+`results/{exp}/work/{doc}/`에 남는 기록 (입력 PDF·쪽 PNG·스키마는 다시 만들 수 있어 옮기지 않고, 임시 폴더는 지움):
+
+| 파일 | 내용 |
+|---|---|
+| `trajectory.html` | pi 세션을 HTML로 (브라우저로 진행 과정 확인) |
+| `session.jsonl` | pi 세션 원본 |
+| `result.json` | 하네스 요약: ok, stopReason(stop · error · timeout …), 차례 수, 토큰·비용, guard_blocks, 응답 모델 |
+| `pi_events_summary.jsonl` | 응답별 모델·토큰·비용·종료 이유, 도구 호출별 이름·경로·오류 여부 |
+| `guard.jsonl` | 가드가 막은 호출 |
+| `harness_stderr.txt` | 하네스 오류 출력 |
+| `ir.json`, `ir_resolved.json`, `crops/` | 에이전트가 쓴 JSON, 그림을 잘라 넣은 JSON |
+| `convert_errors.txt` | 변환 실패 시 오류 (`JSON 경로: 이유`) |
 
 ## 격리 설정 (정답·평가 코드에 접근하지 못하게)
 
-pi 자체에는 샌드박스가 없으므로 (pi `docs/security.md`) 아래를 겹쳐 쓴다.
+pi 자체에는 샌드박스가 없으므로 (pi `docs/security.md`) 아래를 겹쳐 쓴다. 모두 `harness/agent.ts`와 `run.py` 코드에 있다.
 
 | 장치 | 막는 것 |
 |---|---|
-| 작업 폴더를 저장소 밖 `~/.cache/pdf2hwpx_runs/{exp}/{doc}/`에 둠 (`PDF2HWPX_RUN_ROOT`로 변경) | 상대 경로로 저장소에 닿기, 상위 폴더의 AGENTS.md 발견. 끝나면 `results/{exp}/work/{doc}/`로 복사 |
-| `extensions/sandbox_guard.ts` (`-ne -e`로 이것만 불러옴) | 허용 도구(read·write·edit) 외 호출, 작업 폴더 밖 경로(절대 경로·`..`·`~`·심볼릭 링크). 막힌 횟수는 `agent_log.json`의 `guard_blocks` |
-| `--tools read,write,edit` (bash 없음) | 명령 실행으로 가드 우회 |
-| `-nc -na --no-mcp --no-session`, `PI_CODING_AGENT_DIR=agents/hslee/pi` | 저장소 지침 파일·프로젝트 설정·MCP·전역 확장 불러오기 |
-| pi에 넘기는 환경 변수 최소화 (PATH·HOME·LANG·TERM·`*_API_KEY`) | 다른 경로·비밀 정보 노출 |
+| 작업 폴더를 저장소 밖 `~/.cache/pdf2hwpx_runs/{exp}/{doc}/`에 둠 (`PDF2HWPX_RUN_ROOT`로 변경), 하네스 기록은 그 옆 `{doc}.out/` | 상대 경로로 저장소·기록에 닿기 |
+| `DefaultResourceLoader`: `noExtensions · noSkills · noPromptTemplates · noThemes · noContextFiles`, 시스템 프롬프트 교체, 덧붙임 없음 | 저장소 AGENTS.md·CLAUDE.md, 전역·프로젝트 확장·스킬 불러오기 (pi는 프롬프트 끝에 작업 폴더 경로만 붙임) |
+| `tools: read · write · edit` (bash 없음) + 인라인 가드 | 명령 실행, 작업 폴더 밖 경로(절대 경로·`..`·`~`·심볼릭 링크), 허용 외 도구 |
+| `SettingsManager.inMemory`, `PI_CODING_AGENT_DIR=agents/hslee/pi` | 전역 `~/.pi` 설정·인증 |
+| 하네스에 넘기는 환경 변수 최소화 (PATH·HOME·LANG·TERM·`*_API_KEY`) | 다른 경로·비밀 정보 노출 |
 | 프롬프트에 평가 지표·평가 방법을 쓰지 않음 | 평가에 맞춘 꼼수 |
 
-`guard_blocks`가 0이 아니면 `work/{doc}/pi_stderr.txt`의 `[guard]` 줄을 확인한다.
-도구 단계에서 bash를 열 때는 이것만으로 부족하므로 bubblewrap(`sudo apt install bubblewrap`) 등으로 작업 폴더만 보이게 프로세스를 가둔다.
+`guard_blocks`가 0이 아니면 `work/{doc}/guard.jsonl`을 확인한다. 도구 단계에서 bash를 열 때는 이것만으로 부족하므로 OS 격리를 함께 쓴다.
 
 ## 지킬 것
 

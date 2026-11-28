@@ -1,0 +1,9 @@
+{
+  "name": "hslee-pi-harness",
+  "private": true,
+  "type": "module",
+  "description": "PDF → HWPX 에이전트: pi SDK로 문서 하나를 실행 (run.py가 부름)",
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.6.0"
+  }
+}

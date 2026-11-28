@@ -3,3 +3,4 @@ pi/auth.json
 pi/sessions/
 pi/models-store.json
 .venv/
+harness/node_modules/
