@@ -1,11 +1,11 @@
-"""실험 러너: 입력 PDF → (pi SDK 하네스) → 중간 산출물 JSON → (mapping/ir2hwpx.py) → HWPX
+"""실험 러너: 문서 목록을 돌며 pi SDK 하네스(harness/agent.ts)를 문서마다 실행하고 기록을 모은다
 
-문서마다 저장소 밖에 작업 폴더를 만들어 입력 PDF·쪽 이미지·스키마만 넣고, harness/agent.ts(pi SDK)를
-문서마다 프로세스 하나로 실행한다. 에이전트는 그 폴더 안에서 read/write/edit만 쓸 수 있고(bash 없음),
-저장소의 AGENTS.md·CLAUDE.md·확장·스킬은 불러오지 않는다 (설정은 harness/agent.ts 코드에 있음).
+문서 하나의 처리(준비 → LLM → 그림 잘라 넣기·변환)는 하네스가 고정 순서로 끝까지 하고, 각 단계는
+trajectory.html에 [pipeline:*] 기록으로 함께 남는다. 고정 단계의 Python 코드는 pipeline.py.
+에이전트는 저장소 밖 작업 폴더 안에서 read/write/edit만 쓸 수 있다 (bash 없음, 확장·스킬·지침 파일 없음).
 
     uv run --with-requirements agents/hslee/requirements.txt agents/hslee/run.py \\
-        --exp hslee_llmonly_1128 --provider openrouter --model anthropic/claude-sonnet-5.5 [--docs resume_0]
+        --exp hslee_base_1128 --provider openrouter --model anthropic/claude-sonnet-5.5 [--docs resume_0]
     ... --exp tmp_dry --docs resume_0 --dry-run          # 작업 폴더·하네스 설정만 확인
 
 출력
@@ -23,27 +23,20 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-import pymupdf as fitz
-
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path.insert(0, str(ROOT / "mapping"))
-from ir2hwpx import convert  # noqa: E402
+sys.path.insert(0, str(HERE))
+import pipeline  # noqa: E402  (dry-run에서만 직접 부름)
 
-SCHEMA = ROOT / "mapping" / "schema" / "ir_v0.2.schema.json"
-EXAMPLE = ROOT / "mapping" / "schema" / "example_v0.2.json"
 INPUTS = ROOT / "data" / "inputs"
 HARNESS = HERE / "harness" / "agent.ts"
+PIPELINE = HERE / "pipeline.py"
 AGENT_DIR = HERE / "pi"                    # pi 인증·모델 캐시 (전역 ~/.pi와 분리)
-TOOLS = ["read", "write", "edit"]          # 이번 단계(LLM만): pi 기본 도구 중 파일 읽기·쓰기만, bash 없음
+TOOLS = ["read", "write", "edit"]          # 모델이 쓰는 도구: pi 기본 도구 중 파일 읽기·쓰기만, bash 없음
 # 작업 폴더는 저장소 밖에 둔다 (상위 폴더를 거슬러 올라가도 저장소·정답이 없게). 끝나면 results/{exp}/work/로 복사
 RUN_ROOT = Path(os.environ.get("PDF2HWPX_RUN_ROOT", Path.home() / ".cache" / "pdf2hwpx_runs"))
 # 결과 폴더로 옮기지 않는 파일: 입력 PDF에서 다시 만들 수 있거나 저장소에 이미 있는 것
 SKIP_COPY = ("input.pdf", "page_*.png", "schema.json", "example.json")
-
-# 그림: LLM은 잘라낼 수 없으므로 src에 "crop:p{쪽}:{x},{y},{w},{h}"(mm, 쪽 왼쪽 위 기준)를 쓰면 러너가 입력 PDF에서 잘라 준다
-CROP_RE = re.compile(r"^crop:p(\d+):([\d.]+),([\d.]+),([\d.]+),([\d.]+)$")
-MM = 72 / 25.4
 
 
 def load_env():
@@ -76,68 +69,22 @@ def git_hash():
         return None
 
 
-def prepare(doc: str, work: Path, dpi: int) -> int:
-    """작업 폴더에 입력 PDF·쪽 PNG·스키마만 둔다. 쪽 수 반환"""
-    if work.exists():
-        shutil.rmtree(work)
-    work.mkdir(parents=True)
-    shutil.copy(INPUTS / f"{doc}.pdf", work / "input.pdf")
-    shutil.copy(SCHEMA, work / "schema.json")
-    shutil.copy(EXAMPLE, work / "example.json")
-    with fitz.open(work / "input.pdf") as pdf:
-        for i, page in enumerate(pdf, 1):
-            page.get_pixmap(dpi=dpi).save(work / f"page_{i}.png")
-        return len(pdf)
-
-
-def user_prompt(n_pages: int, page_info: str) -> str:
-    pages = ", ".join(f"page_{i}.png" for i in range(1, n_pages + 1))
-    return (f"이 폴더의 쪽 이미지({pages})를 read 도구로 모두 보고, schema.json(JSON 스키마)과 example.json을 참고해 "
-            f"원본과 같은 모양의 문서를 ir.json으로 작성하라. 쪽 크기: {page_info}. "
-            f"끝나면 ir.json이 schema.json에 맞는지 다시 읽어 확인하라.")
-
-
-def harness_config(args, work: Path, out: Path, prompt: str) -> dict:
-    return {"workDir": str(work), "outDir": str(out), "agentDir": str(AGENT_DIR),
-            "systemPromptPath": str(HERE / "prompts" / f"{args.prompt}.md"), "userPrompt": prompt,
+def harness_config(args, doc: str, work: Path, out: Path, exp_dir: Path) -> dict:
+    return {"doc": doc, "inputPdf": str(INPUTS / f"{doc}.pdf"), "workDir": str(work), "outDir": str(out),
+            "predPath": str(exp_dir / "pred" / f"{doc}.hwpx"), "dpi": args.dpi,
+            "python": sys.executable, "pipelineScript": str(PIPELINE), "agentDir": str(AGENT_DIR),
+            "systemPromptPath": str(HERE / "prompts" / f"{args.prompt}.md"),
             "provider": args.provider, "model": args.model, "thinking": args.thinking,
             "tools": TOOLS, "timeoutSec": args.timeout}
-
-
-def resolve_crops(ir_path: Path, pdf_path: Path, dpi: int) -> int:
-    """image.src의 crop: 표기를 실제 PNG로 바꿔 ir_resolved.json에 저장. 잘라낸 개수 반환"""
-    doc = json.loads(ir_path.read_text(encoding="utf-8"))
-    out_dir = ir_path.parent / "crops"
-    n = 0
-    with fitz.open(pdf_path) as pdf:
-        def walk(o):
-            nonlocal n
-            if isinstance(o, dict):
-                im = o.get("image")
-                if isinstance(im, dict) and isinstance(im.get("src"), str):
-                    m = CROP_RE.match(im["src"].strip())
-                    if m and 1 <= int(m[1]) <= len(pdf):
-                        x, y, w, h = (float(v) * MM for v in m.groups()[1:])
-                        out_dir.mkdir(exist_ok=True)
-                        n += 1
-                        name = f"crops/img_{n}.png"
-                        pdf[int(m[1]) - 1].get_pixmap(dpi=dpi, clip=fitz.Rect(x, y, x + w, y + h)).save(ir_path.parent / name)
-                        im["src"] = name
-                for v in o.values():
-                    walk(v)
-            elif isinstance(o, list):
-                for v in o:
-                    walk(v)
-        walk(doc)
-    (ir_path.parent / "ir_resolved.json").write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
-    return n
 
 
 def save_record(work: Path, out: Path, dst: Path):
     """작업 폴더(입력 사본 제외)와 하네스 기록(out)을 results/{exp}/work/{doc}/로 옮기고 임시 폴더는 지운다"""
     if dst.exists():
         shutil.rmtree(dst)
-    shutil.copytree(work, dst, ignore=shutil.ignore_patterns(*SKIP_COPY))
+    dst.mkdir(parents=True)
+    if work.exists():
+        shutil.copytree(work, dst, ignore=shutil.ignore_patterns(*SKIP_COPY), dirs_exist_ok=True)
     if out.exists():
         shutil.copytree(out, dst, ignore=shutil.ignore_patterns("session", "config.json"), dirs_exist_ok=True)
     shutil.rmtree(work, ignore_errors=True)
@@ -151,58 +98,44 @@ def run_doc(args, doc: str, exp_dir: Path, env: dict) -> dict:
     try:
         return _run_doc(args, doc, exp_dir, env, work, out, rec)
     finally:
-        if not args.dry_run and work.exists():
+        if args.dry_run:
+            shutil.rmtree(work, ignore_errors=True)
+            shutil.rmtree(out, ignore_errors=True)
+        elif work.exists() or out.exists():
             save_record(work, out, exp_dir / "work" / doc)
 
 
 def _run_doc(args, doc, exp_dir, env, work, out, rec) -> dict:
-    n = prepare(doc, work, args.dpi)
-    with fitz.open(work / "input.pdf") as pdf:
-        r = pdf[0].rect
-        page_info = f"{r.width / MM:.1f} × {r.height / MM:.1f} mm, {n}쪽"
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    cfg = harness_config(args, work, out, user_prompt(n, page_info))
+    cfg = harness_config(args, doc, work, out, exp_dir)
     (out / "config.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
     if args.dry_run:
-        print("  작업 폴더:", sorted(p.name for p in work.iterdir()))
+        prep = pipeline.prepare(INPUTS / f"{doc}.pdf", work, args.dpi)
+        print("  작업 폴더:", prep["files"])
+        print("  사용자 메시지:", prep["user_prompt"])
         print("  하네스 설정:", json.dumps(cfg, ensure_ascii=False, indent=2).replace("\n", "\n  "))
         return {"doc": doc, "dry_run": "하네스 실행 안 함"}
 
-    # 하네스: 진행 줄은 화면에 바로, 오류 출력은 파일에. 시간 초과는 하네스가 먼저 중단하고, 이건 백스톱
+    # 하네스가 준비 → LLM → 변환을 모두 함. 진행 줄은 화면에 바로, 오류 출력은 파일에.
+    # LLM 시간 초과는 하네스가 먼저 중단하고 변환까지 마침. 이건 하네스가 멈췄을 때의 백스톱
     with open(out / "harness_stderr.txt", "w", encoding="utf-8") as fe:
         try:
-            p = subprocess.run(["node", str(HARNESS), str(out / "config.json")], cwd=work, env=env,
-                               stderr=fe, text=True, timeout=args.timeout + 60)
+            p = subprocess.run(["node", str(HARNESS), str(out / "config.json")], cwd=HERE, env=env,
+                               stderr=fe, text=True, timeout=args.timeout + 600)
             rec["harness_exit"] = p.returncode
         except subprocess.TimeoutExpired:
             rec["harness_exit"] = "killed (timeout)"
     res_file = out / "result.json"
     res = json.loads(res_file.read_text(encoding="utf-8")) if res_file.is_file() else {}
-    for k in ("seconds", "turns", "stopReason", "usage", "guard_blocks", "responseModel"):
-        if k in res:
+    for k in ("seconds", "steps", "turns", "stopReason", "usage", "guard_blocks", "responseModel", "error"):
+        if res.get(k) is not None:
             rec[k] = res[k]
-    if res.get("stopReason") == "timeout":
-        rec["error"] = f"시간 초과 ({args.timeout}초)"
-    elif res.get("error") or not res:
-        rec["error"] = res.get("error") or "하네스 결과 없음 (harness_stderr.txt 확인)"
-
-    ir = work / "ir.json"
-    if not ir.is_file():
-        rec["error"] = rec.get("error") or "ir.json 없음"
-        return rec
-    try:
-        rec["crops"] = resolve_crops(ir, work / "input.pdf", 300)
-        errs = convert(work / "ir_resolved.json", exp_dir / "pred" / f"{doc}.hwpx", work)
-    except Exception as e:  # JSON 문법 오류 등
-        errs = [f"{type(e).__name__}: {e}"]
-    if errs:
-        (work / "convert_errors.txt").write_text("\n".join(errs), encoding="utf-8")
-        rec["error"] = f"변환 오류 {len(errs)}개"
-        return rec
-    rec["ok"] = True
-    rec.pop("error", None)
+    rec["crops"] = (res.get("convert") or {}).get("crops")
+    rec["ok"] = bool(res.get("ok"))
+    if not res:
+        rec["error"] = "하네스 결과 없음 (harness_stderr.txt 확인)"
     return rec
 
 

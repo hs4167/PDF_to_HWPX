@@ -609,3 +609,4 @@ TEDS = 1 - \frac{\text{TreeEditDistance}(\text{예측 표},\ \text{정답 표})}
   - 짝짓기를 IoU 기반 → 글자 우선(문단·수식은 문서 순서 글자 맞대기, 개체·그릇은 안 글자 따라가기·칸 주소·같은 종류 거리)으로 변경 (4.1). 지표 공식은 그대로, 위치만으로 짝짓는 대체 규칙은 두지 않음
 - **2026-11-28**
   - 에이전트 실행을 pi CLI subprocess → pi SDK 하네스(`agents/hslee/harness/agent.ts`, pi 1.6.0 고정)로 교체. 모델·도구·가드·시스템 프롬프트·세션·이벤트 기록을 코드로 구성하고, `run.py`는 실험 진입점(준비·하네스 호출·그림 잘라내기·변환·기록)으로 유지. 문서마다 하네스 프로세스 하나. LLM에 주는 기능(read·write·edit, 프롬프트, 가드)은 같음
+  - 고정 단계(준비·그림 잘라내기·변환)를 `run.py`에서 하네스로 옮김 (`agents/hslee/pipeline.py`를 하네스가 LLM 실행 앞뒤에 고정 순서로 부름, LLM 도구 아님). 각 단계를 세션에 `[pipeline:*]` 메시지로 남겨 `trajectory.html`에서 함께 봄. `[pipeline:prepare]`는 LLM 입력에도 들어감 (LLM only 실험 이후 변경, 그 결과와 조건이 조금 다름). `run.py`는 문서 목록·설정·기록만

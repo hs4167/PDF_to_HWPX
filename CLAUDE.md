@@ -66,7 +66,7 @@ feat: JSON → HWPX 매핑 도구와 스키마 v0.2 추가
 1. **왕복 검증**: 정답 HWPX → JSON 역변환 도구(`mapping/hwpx2ir.py`) → `ir2hwpx.py` → `eval/run_eval.py`. 이 점수 = 스키마로 표현할 수 있는 최대치. 빠진 표현이 있으면 스키마 보완
 2. 한글에서 확인할 것: 수식 크기 대략값을 한글이 다시 계산하는지, 행 높이 생략 시 내용에 맞게 늘어나는지, 탭 폭 고정값(4000), 단 개수가 바뀌는 두 번째 section, 표·수식 문서에서 줄 배치를 비워도 되는지
 3. PDF 추출 도구: PyMuPDF로 `obs`(위치·글꼴·선·면·그림)를 채운 JSON 뼈대. 한글 PDF의 수식 글자는 PUA 코드(HyhwpEQ 글꼴)로 남아 있음
-4. 에이전트 베이스라인: `agents/hslee/` pi SDK 하네스(`harness/agent.ts`) + 실험 러너(`run.py`), LLM만. 다음은 Claude로 dev 10개 실행·평가(`hslee_llmonly_{월일}`) → 하네스에 도구 추가
+4. 에이전트 베이스라인: `agents/hslee/` — `run.py`(실험 러너) → `harness/agent.ts`(pi SDK, 준비 → LLM → 변환을 고정 순서로, 각 단계를 trajectory.html에 기록) + `pipeline.py`(고정 단계 Python). LLM only 실험 완료. 다음은 FastMCP로 모델용 도구 추가
 
 ## 꼭 지킬 결정
 
