@@ -100,8 +100,9 @@ def run_m6(hwp, gt_hwpx, gt_dir, pred_hwpx, pred_dir, work: Path, gt_edit_dir=No
     target = first_body_paragraph(gt_zones, gt_els)
     if target is None:
         return {"score": None, "reason": "평가 쪽에 본문 문단 없음 → 해당 없음"}
-    r = match(gt_zones, pred_zones)
-    pred_order = {e.eid: i for i, e in enumerate(parse_hwpx(pred_hwpx))}
+    pred_els = parse_hwpx(pred_hwpx)
+    r = match(gt_zones, pred_zones, gt_els, pred_els, gt_dir, pred_dir)
+    pred_order = {e.eid: i for i, e in enumerate(pred_els)}
     cands = sorted((p for p in r["assign"][target] if pred_zones[p]["kind"] == "paragraph"), key=pred_order.get)
     if not cands:
         return {"score": 0.0, "gt_target": target, "reason": "그 정답 문단에 배정된 예측 문단 없음"}
@@ -123,7 +124,8 @@ def run_m6(hwp, gt_hwpx, gt_dir, pred_hwpx, pred_dir, work: Path, gt_edit_dir=No
     zonemap(hwp, pred_ed, pred_ed_dir, ext if pred_is_gt else None)
 
     gz, pz = load_zones(gt_edit_dir / "zones.json"), load_zones(pred_ed_dir / "zones.json")
-    score, rows = m5(gz, pz, match(gz, pz))
+    score, rows = m5(gz, pz, match(gz, pz, parse_hwpx(gt_edit_dir / "edited.hwpx"), parse_hwpx(pred_ed),
+                                   gt_edit_dir, pred_ed_dir))
     res = {"score": None if score is None else score["score"], "gt_target": target, "pred_target": p_target,
            "m5_after_edit": score}
     (work / "m6.json").write_text(json.dumps({**res, "rows": rows}, ensure_ascii=False, indent=2), encoding="utf-8")

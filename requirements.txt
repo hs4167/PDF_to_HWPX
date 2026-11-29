@@ -5,3 +5,4 @@ lxml           # HWPX XML 고치기
 numpy
 pillow
 scipy          # 선택: M4-b 묶음 짝짓기를 정확한 최적해로 (없으면 근사로 계산)
+jsonschema     # 매핑 도구 JSON 검사

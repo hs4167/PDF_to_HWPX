@@ -33,7 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from metrics import OBJECT_KINDS, TAU_MM, evaluate     # noqa: E402
-from match import load_zones                           # noqa: E402
+from match import load_zones, draw                     # noqa: E402
 
 METRICS = ["M0", "M1", "M2", "M3", "M4a", "M4b", "M5", "M6", "M7"]
 GROUPS = {"내용": ["M1", "M2"], "계층": ["M3"], "스타일": ["M4a", "M4b"], "배치": ["M5", "M6", "M7"]}
@@ -126,7 +126,12 @@ def main():
                     except Exception:
                         pass
                 res = evaluate(found[d], gt_dir, pred, work / "zones", args.tau)
-            else:
+                if res["M0"]["score"] == 1:
+                    try:
+                        draw(gt_zones, load_zones(work / "zones" / "zones.json"), res["detail"]["match"], work / "zones") 
+                    except Exception as ex:
+                        print(f" 매칭 그림 그리기 실패: {ex}")
+            else:   
                 err = "예측 파일 없음"
                 res = evaluate(found[d], gt_dir, pred, work / "none", args.tau)
 

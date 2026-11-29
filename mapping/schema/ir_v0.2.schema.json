@@ -1,0 +1,1308 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hwpx-ir-v0.2",
+  "title": "HWPX 중간 산출물 v0.2 (초안)",
+  "description": "한글이 저장하는 트리 그대로: 문서 → 설정 / 머리말·꼬리말 / 본문 문단[] → 조각[] → (표 → 행 → 칸 → 문단[]) ... 길이·좌표 mm(용지 왼쪽 위 기준), 글자 크기 pt, 비율 %. 스타일은 styles에 먼저 정의하고 id로 참조. 각 요소의 obs(관측값)는 입력 PDF에서 읽은 그대로의 위치·글꼴 정보로, 매핑 도구는 XML에 넣지 않고 스타일 추정·자기 피드백·디버깅에 씀. 보통 PDF 추출 도구가 자동으로 채움.",
+  "type": "object",
+  "required": [
+    "version",
+    "page",
+    "styles",
+    "sections"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "0.2"
+    },
+    "page": {
+      "$ref": "#/$defs/page"
+    },
+    "styles": {
+      "$ref": "#/$defs/styles"
+    },
+    "headers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/headerFooter"
+      },
+      "description": "머리말 (매핑 도구가 첫 문단 또는 시작 쪽 문단의 컨트롤로 넣음)"
+    },
+    "footers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/headerFooter"
+      }
+    },
+    "pageNumber": {
+      "$ref": "#/$defs/pageNumber"
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/section"
+      },
+      "description": "단 개수가 바뀔 때마다 새 section. 단·쪽은 트리 마디가 아니므로 문단은 읽는 순서대로 나열"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "어떤 PDF에서 만들었는지 (추적용)",
+      "properties": {
+        "pdf": {
+          "type": "string"
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "extractor": {
+          "type": "string",
+          "description": "PDF 추출 도구 이름·버전"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "mm": {
+      "type": "number"
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "page": {
+      "type": "object",
+      "required": [
+        "width",
+        "height",
+        "margin"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "$ref": "#/$defs/mm"
+        },
+        "height": {
+          "$ref": "#/$defs/mm"
+        },
+        "landscape": {
+          "type": "boolean",
+          "default": false
+        },
+        "margin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "top",
+            "bottom",
+            "left",
+            "right",
+            "header",
+            "footer"
+          ],
+          "properties": {
+            "top": {
+              "$ref": "#/$defs/mm"
+            },
+            "bottom": {
+              "$ref": "#/$defs/mm"
+            },
+            "left": {
+              "$ref": "#/$defs/mm"
+            },
+            "right": {
+              "$ref": "#/$defs/mm"
+            },
+            "header": {
+              "$ref": "#/$defs/mm"
+            },
+            "footer": {
+              "$ref": "#/$defs/mm"
+            },
+            "gutter": {
+              "$ref": "#/$defs/mm",
+              "default": 0
+            }
+          }
+        },
+        "obs": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "관측값: PDF 쪽 크기 (mm), 쪽 수",
+          "properties": {
+            "width": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number"
+            },
+            "pages": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "border": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "none",
+            "solid",
+            "dash",
+            "dot",
+            "double",
+            "double_slim",
+            "thick_thin",
+            "thin_thick"
+          ],
+          "default": "solid"
+        },
+        "width": {
+          "type": "number",
+          "description": "mm (0.12, 0.4, 0.7, 2.0 ...)",
+          "default": 0.12
+        },
+        "color": {
+          "$ref": "#/$defs/color",
+          "default": "#000000"
+        }
+      }
+    },
+    "styles": {
+      "type": "object",
+      "required": [
+        "char",
+        "para"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "char": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/charStyle"
+          }
+        },
+        "para": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/paraStyle"
+          }
+        },
+        "cell": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cellStyle"
+          }
+        },
+        "shape": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/shapeStyle"
+          }
+        },
+        "lists": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/listStyle"
+          },
+          "description": "문단 번호·글머리표 정의. 개요 번호는 한글 기본값(1. 가. 1) ...)을 쓰므로 정의하지 않음"
+        }
+      },
+      "description": "같은 역할의 문단(제목, 본문, 표 내용 등)은 같은 para 스타일을 쓰고 name을 붙이면 한글에서 스타일로 편집할 수 있음"
+    },
+    "charStyle": {
+      "type": "object",
+      "required": [
+        "id",
+        "font",
+        "size"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "font": {
+          "type": "string"
+        },
+        "size": {
+          "type": "number",
+          "description": "pt"
+        },
+        "color": {
+          "$ref": "#/$defs/color",
+          "default": "#000000"
+        },
+        "bold": {
+          "type": "boolean",
+          "default": false
+        },
+        "italic": {
+          "type": "boolean",
+          "default": false
+        },
+        "underline": {
+          "enum": [
+            "none",
+            "solid",
+            "dash",
+            "dot",
+            "wave",
+            "double"
+          ],
+          "default": "none"
+        },
+        "strike": {
+          "type": "boolean",
+          "default": false
+        },
+        "script": {
+          "enum": [
+            "normal",
+            "super",
+            "sub"
+          ],
+          "default": "normal",
+          "description": "위첨자·아래첨자"
+        },
+        "spacing": {
+          "type": "number",
+          "default": 0,
+          "description": "자간 %"
+        },
+        "ratio": {
+          "type": "number",
+          "default": 100,
+          "description": "장평 %"
+        },
+        "shade": {
+          "$ref": "#/$defs/color",
+          "description": "글자 음영색 (없으면 생략)"
+        }
+      }
+    },
+    "tabStop": {
+      "type": "object",
+      "required": [
+        "pos"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "pos": {
+          "$ref": "#/$defs/mm"
+        },
+        "type": {
+          "enum": [
+            "left",
+            "right",
+            "center",
+            "decimal"
+          ],
+          "default": "left"
+        },
+        "leader": {
+          "enum": [
+            "none",
+            "dot",
+            "dash",
+            "solid"
+          ],
+          "default": "none"
+        }
+      }
+    },
+    "paraStyle": {
+      "type": "object",
+      "required": [
+        "id",
+        "align"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "description": "한글 스타일 이름 (예: \"제목\", \"본문\", \"표 내용\"). 주면 한글 스타일 목록에 이 이름의 문단 스타일을 만들고, 이 문단 모양을 쓰는 문단은 그 스타일로 지정됨. 한글 기본 스타일 이름(바탕글, 본문, 개요 1, 머리말, 각주, 캡션 등)이면 그 스타일의 정의를 바꿔 씀. 생략하면 바탕글(개요 문단은 개요 n)"
+        },
+        "charStyle": {
+          "$ref": "#/$defs/id",
+          "description": "스타일의 대표 글자 모양 (name을 줄 때 필수). 문단 안 글자 조각은 각자 charStyle을 따로 가짐"
+        },
+        "align": {
+          "enum": [
+            "left",
+            "center",
+            "right",
+            "justify",
+            "distribute",
+            "distribute_space"
+          ]
+        },
+        "lineSpacing": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "enum": [
+                "percent",
+                "fixed"
+              ],
+              "default": "percent"
+            },
+            "value": {
+              "type": "number",
+              "default": 160,
+              "description": "percent면 %, fixed면 pt"
+            }
+          }
+        },
+        "indentLeft": {
+          "$ref": "#/$defs/mm",
+          "default": 0
+        },
+        "indentRight": {
+          "$ref": "#/$defs/mm",
+          "default": 0
+        },
+        "indentFirst": {
+          "$ref": "#/$defs/mm",
+          "default": 0,
+          "description": "첫 줄 들여쓰기(+) / 내어쓰기(-)"
+        },
+        "spaceBefore": {
+          "type": "number",
+          "default": 0,
+          "description": "pt"
+        },
+        "spaceAfter": {
+          "type": "number",
+          "default": 0,
+          "description": "pt"
+        },
+        "heading": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "none",
+                "outline",
+                "number",
+                "bullet"
+              ]
+            },
+            "level": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10,
+              "default": 1
+            },
+            "list": {
+              "$ref": "#/$defs/id",
+              "description": "number·bullet일 때 styles.lists의 id"
+            }
+          }
+        },
+        "tabStops": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tabStop"
+          }
+        },
+        "keepWord": {
+          "type": "boolean",
+          "default": true,
+          "description": "한글 어절 단위 줄바꿈"
+        }
+      },
+      "dependentRequired": {
+        "name": [
+          "charStyle"
+        ]
+      }
+    },
+    "cellStyle": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "description": "표 칸 모양. 맞닿은 변은 매핑 도구가 양쪽 칸에 같은 값으로 맞춤. 표 바깥 테두리도 가장자리 칸의 변으로 적음",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "left": {
+          "$ref": "#/$defs/border"
+        },
+        "right": {
+          "$ref": "#/$defs/border"
+        },
+        "top": {
+          "$ref": "#/$defs/border"
+        },
+        "bottom": {
+          "$ref": "#/$defs/border"
+        },
+        "fill": {
+          "$ref": "#/$defs/color"
+        },
+        "vAlign": {
+          "enum": [
+            "top",
+            "center",
+            "bottom"
+          ],
+          "default": "center"
+        },
+        "padding": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "mm, 생략하면 한글 기본값(좌우 1.8, 위아래 0.5)",
+          "properties": {
+            "left": {
+              "$ref": "#/$defs/mm"
+            },
+            "right": {
+              "$ref": "#/$defs/mm"
+            },
+            "top": {
+              "$ref": "#/$defs/mm"
+            },
+            "bottom": {
+              "$ref": "#/$defs/mm"
+            }
+          }
+        }
+      }
+    },
+    "shapeStyle": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "line": {
+          "$ref": "#/$defs/border"
+        },
+        "fill": {
+          "$ref": "#/$defs/color"
+        }
+      }
+    },
+    "listStyle": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "enum": [
+            "number",
+            "bullet"
+          ]
+        },
+        "levels": {
+          "type": "array",
+          "maxItems": 10,
+          "description": "number: 수준별 번호 모양. format의 ^n = n수준 번호 (예: \"^1.\", \"^1.^2.\")",
+          "items": {
+            "type": "object",
+            "required": [
+              "format"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "format": {
+                "type": "string"
+              },
+              "numFormat": {
+                "enum": [
+                  "digit",
+                  "hangul_syllable",
+                  "circled_digit",
+                  "roman_small",
+                  "roman_capital",
+                  "latin_small",
+                  "latin_capital"
+                ],
+                "default": "digit"
+              },
+              "start": {
+                "type": "integer",
+                "default": 1
+              }
+            }
+          }
+        },
+        "bullet": {
+          "type": "string",
+          "description": "bullet일 때 기호 글자 (예: \"●\", \"-\")"
+        }
+      }
+    },
+    "headerFooter": {
+      "type": "object",
+      "required": [
+        "paragraphs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "apply": {
+          "enum": [
+            "both",
+            "odd",
+            "even"
+          ],
+          "default": "both"
+        },
+        "startPage": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "적용을 시작하는 쪽 (그 쪽의 첫 문단에 컨트롤을 넣음)"
+        },
+        "paragraphs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/paragraph"
+          }
+        },
+        "obs": {
+          "$ref": "#/$defs/obs"
+        }
+      }
+    },
+    "pageNumber": {
+      "type": "object",
+      "required": [
+        "position"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "enum": [
+            "top-left",
+            "top-center",
+            "top-right",
+            "bottom-left",
+            "bottom-center",
+            "bottom-right"
+          ]
+        },
+        "side": {
+          "type": "string",
+          "default": "",
+          "description": "번호 양옆 꾸밈 글자 (\"-\" → \"- 1 -\")"
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "required": [
+        "paragraphs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "gap": {
+              "$ref": "#/$defs/mm",
+              "default": 8
+            },
+            "line": {
+              "$ref": "#/$defs/border",
+              "description": "단 구분선 (없으면 생략)"
+            }
+          }
+        },
+        "paragraphs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/paragraph"
+          }
+        },
+        "obs": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "관측값: 단 경계 (2단이면 단마다 x 범위)",
+          "properties": {
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    "paragraph": {
+      "type": "object",
+      "required": [
+        "paraStyle",
+        "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "paraStyle": {
+          "$ref": "#/$defs/id"
+        },
+        "pageBreakBefore": {
+          "type": "boolean",
+          "default": false
+        },
+        "columnBreakBefore": {
+          "type": "boolean",
+          "default": false
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "문단 안 조각 (글자·수식·표·그림·도형·글상자·각주·제어 문자). 개체만 있는 문단도 가능"
+        },
+        "obs": {
+          "$ref": "#/$defs/obs"
+        }
+      }
+    },
+    "item": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/textItem"
+        },
+        {
+          "$ref": "#/$defs/equationItem"
+        },
+        {
+          "$ref": "#/$defs/controlItem"
+        },
+        {
+          "$ref": "#/$defs/tableItem"
+        },
+        {
+          "$ref": "#/$defs/imageItem"
+        },
+        {
+          "$ref": "#/$defs/textboxItem"
+        },
+        {
+          "$ref": "#/$defs/shapeItem"
+        },
+        {
+          "$ref": "#/$defs/noteItem"
+        }
+      ]
+    },
+    "textItem": {
+      "type": "object",
+      "required": [
+        "text",
+        "charStyle"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "charStyle": {
+          "$ref": "#/$defs/id"
+        },
+        "highlight": {
+          "$ref": "#/$defs/color",
+          "description": "형광펜 (글자 모양이 아님)"
+        },
+        "obs": {
+          "$ref": "#/$defs/obs"
+        }
+      }
+    },
+    "equationItem": {
+      "type": "object",
+      "required": [
+        "equation",
+        "charStyle"
+      ],
+      "additionalProperties": false,
+      "description": "항상 글자처럼 취급 (개발용 정답 559개 모두). 한글 수식 스크립트, 덩어리 규칙 주의 (x^2+1 = x의 (2+1)제곱)",
+      "properties": {
+        "equation": {
+          "type": "string"
+        },
+        "charStyle": {
+          "$ref": "#/$defs/id",
+          "description": "수식 크기·색"
+        },
+        "obs": {
+          "$ref": "#/$defs/obs"
+        }
+      }
+    },
+    "controlItem": {
+      "type": "object",
+      "required": [
+        "control"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "control": {
+          "enum": [
+            "lineBreak",
+            "tab",
+            "fixedSpace",
+            "autoNumber"
+          ],
+          "description": "autoNumber는 캡션 안 번호 (표 1의 1)"
+        }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false,
+      "description": "inline = 글자처럼 취급 / flow = 문단에 붙어 흐름(자리 차지, 표 기본값) / fixed = 쪽·종이 기준 고정 위치. x, y는 적용 값 (XML에 넣음). 관측 위치는 개체의 obs.bbox",
+      "properties": {
+        "mode": {
+          "enum": [
+            "inline",
+            "flow",
+            "fixed"
+          ]
+        },
+        "wrap": {
+          "enum": [
+            "top_bottom",
+            "square",
+            "in_front",
+            "behind"
+          ],
+          "description": "생략하면 표·그림 top_bottom, 도형·글상자 in_front"
+        },
+        "relTo": {
+          "enum": [
+            "page",
+            "paper"
+          ],
+          "default": "page",
+          "description": "fixed일 때 기준 (page = 쪽, paper = 종이)"
+        },
+        "x": {
+          "$ref": "#/$defs/mm"
+        },
+        "y": {
+          "$ref": "#/$defs/mm"
+        }
+      },
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "fixed"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "mode",
+          "x",
+          "y"
+        ]
+      }
+    },
+    "caption": {
+      "type": "object",
+      "required": [
+        "paragraphs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "side": {
+          "enum": [
+            "top",
+            "bottom",
+            "left",
+            "right"
+          ],
+          "default": "bottom"
+        },
+        "paragraphs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/paragraph"
+          },
+          "description": "번호는 {\"control\": \"autoNumber\"}"
+        },
+        "obs": {
+          "$ref": "#/$defs/obs"
+        }
+      }
+    },
+    "cell": {
+      "type": "object",
+      "required": [
+        "paragraphs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rowSpan": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "colSpan": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "cellStyle": {
+          "$ref": "#/$defs/id"
+        },
+        "paragraphs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/paragraph"
+          }
+        },
+        "obs": {
+          "$ref": "#/$defs/obs"
+        }
+      }
+    },
+    "tableItem": {
+      "type": "object",
+      "required": [
+        "table"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "table": {
+          "type": "object",
+          "required": [
+            "colWidths",
+            "rows"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "placement": {
+              "$ref": "#/$defs/placement",
+              "description": "생략하면 flow"
+            },
+            "colWidths": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/mm"
+              },
+              "description": "열 너비 (매핑 도구가 칸마다 펼쳐 씀)"
+            },
+            "rowHeights": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/mm"
+              },
+              "description": "생략하면 내용에 맞춤"
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "cells"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "cells": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/cell"
+                    },
+                    "description": "병합으로 가려진 칸은 생략, 왼쪽부터"
+                  }
+                }
+              }
+            },
+            "caption": {
+              "$ref": "#/$defs/caption"
+            },
+            "obs": {
+              "$ref": "#/$defs/obs"
+            }
+          }
+        }
+      }
+    },
+    "imageItem": {
+      "type": "object",
+      "required": [
+        "image"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "type": "object",
+          "required": [
+            "src",
+            "width",
+            "height"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "src": {
+              "type": "string",
+              "description": "입력 PDF에서 잘라낸 그림 파일 경로"
+            },
+            "kind": {
+              "enum": [
+                "picture",
+                "graph"
+              ],
+              "default": "picture"
+            },
+            "width": {
+              "$ref": "#/$defs/mm"
+            },
+            "height": {
+              "$ref": "#/$defs/mm"
+            },
+            "crop": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "잘라낸 비율 0~1",
+              "properties": {
+                "left": {
+                  "type": "number"
+                },
+                "right": {
+                  "type": "number"
+                },
+                "top": {
+                  "type": "number"
+                },
+                "bottom": {
+                  "type": "number"
+                }
+              }
+            },
+            "placement": {
+              "$ref": "#/$defs/placement",
+              "description": "생략하면 inline"
+            },
+            "caption": {
+              "$ref": "#/$defs/caption"
+            },
+            "obs": {
+              "$ref": "#/$defs/obs"
+            }
+          }
+        }
+      }
+    },
+    "textboxItem": {
+      "type": "object",
+      "required": [
+        "textbox"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "textbox": {
+          "type": "object",
+          "required": [
+            "width",
+            "height",
+            "placement",
+            "paragraphs"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "width": {
+              "$ref": "#/$defs/mm"
+            },
+            "height": {
+              "$ref": "#/$defs/mm"
+            },
+            "placement": {
+              "$ref": "#/$defs/placement"
+            },
+            "shapeStyle": {
+              "$ref": "#/$defs/id"
+            },
+            "padding": {
+              "$ref": "#/$defs/mm",
+              "default": 1
+            },
+            "vAlign": {
+              "enum": [
+                "top",
+                "center",
+                "bottom"
+              ],
+              "default": "center"
+            },
+            "paragraphs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/paragraph"
+              }
+            },
+            "obs": {
+              "$ref": "#/$defs/obs"
+            }
+          }
+        }
+      }
+    },
+    "shapeItem": {
+      "type": "object",
+      "required": [
+        "shape"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "shape": {
+          "type": "object",
+          "required": [
+            "kind",
+            "placement"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "line",
+                "rect",
+                "ellipse"
+              ]
+            },
+            "placement": {
+              "$ref": "#/$defs/placement",
+              "description": "보통 fixed (x, y = 왼쪽 위)"
+            },
+            "width": {
+              "$ref": "#/$defs/mm"
+            },
+            "height": {
+              "$ref": "#/$defs/mm"
+            },
+            "start": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "line: 시작점 [x, y] mm (용지 기준)"
+            },
+            "end": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "line: 끝점 [x, y] mm"
+            },
+            "shapeStyle": {
+              "$ref": "#/$defs/id"
+            },
+            "obs": {
+              "$ref": "#/$defs/obs"
+            }
+          }
+        }
+      }
+    },
+    "noteItem": {
+      "type": "object",
+      "required": [
+        "note",
+        "paragraphs"
+      ],
+      "additionalProperties": false,
+      "description": "각주·미주. 번호는 매핑 도구가 자동 번호로 넣음",
+      "properties": {
+        "note": {
+          "enum": [
+            "footnote",
+            "endnote"
+          ]
+        },
+        "paragraphs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/paragraph"
+          }
+        },
+        "obs": {
+          "$ref": "#/$defs/obs"
+        }
+      }
+    },
+    "rect": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4,
+      "description": "[x, y, w, h] mm, 쪽 왼쪽 위 기준"
+    },
+    "obs": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "관측값 (참고 값). 입력 PDF에서 읽은 그대로이며 XML에 넣지 않음",
+      "properties": {
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "bbox": {
+          "$ref": "#/$defs/rect"
+        },
+        "lines": {
+          "type": "array",
+          "description": "문단: 줄마다 상자와 기준선",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "bbox"
+            ],
+            "properties": {
+              "bbox": {
+                "$ref": "#/$defs/rect"
+              },
+              "baseline": {
+                "type": "number",
+                "description": "기준선 y (mm)"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "font": {
+          "type": "string",
+          "description": "PDF에 적힌 글꼴 이름 그대로 (예: HCRBatang-Bold)"
+        },
+        "size": {
+          "type": "number",
+          "description": "PDF 글자 크기 (pt)"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "bold",
+              "italic",
+              "super",
+              "sub",
+              "mono",
+              "serif"
+            ]
+          },
+          "description": "PDF 글꼴 정보로 추정한 특성"
+        },
+        "chars": {
+          "type": "array",
+          "description": "(선택) 글자마다 상자. 용량이 크므로 필요할 때만",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "c",
+              "bbox"
+            ],
+            "properties": {
+              "bbox": {
+                "$ref": "#/$defs/rect"
+              },
+              "c": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "strokes": {
+          "type": "array",
+          "description": "표·도형: PDF에 그려진 선 [x1, y1, x2, y2, 굵기 mm, 색]",
+          "items": {
+            "type": "array",
+            "minItems": 4
+          }
+        },
+        "fills": {
+          "type": "array",
+          "description": "표 칸·도형: PDF에 칠해진 면 [x, y, w, h, 색]",
+          "items": {
+            "type": "array",
+            "minItems": 5
+          }
+        },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "그림: PDF 안 원본 그림 정보",
+          "properties": {
+            "pxWidth": {
+              "type": "integer"
+            },
+            "pxHeight": {
+              "type": "integer"
+            },
+            "clip": {
+              "$ref": "#/$defs/rect",
+              "description": "PDF에서 보이는 부분 (잘림 추정용)"
+            }
+          }
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "OCR·인식 도구를 쓴 경우 신뢰도"
+        }
+      }
+    }
+  }
+}

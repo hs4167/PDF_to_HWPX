@@ -152,11 +152,7 @@ python run_eval.py --exp hslee_baseline_1120 --pred ..\results\hslee_baseline_11
 
 ## 5. 협업 규칙
 
-- `이름/주제` 브랜치에서 작업하고 `main`에는 PR로 합칩니다
-- `eval/`, `data/split.json`은 수정하지 않습니다
-- 실험 이름: `{이름}_{방법}_{월일}`
-- 결과는 `scores.csv`, `summary.json`, `meta.json`만 커밋합니다
-- API 키는 `.env`에 둡니다
+개발·커밋·실험 기록 규칙은 [`AGENTS.md`](AGENTS.md)에 있습니다 (Codex·Claude Code도 이 파일을 읽습니다).
 
 ---
 
