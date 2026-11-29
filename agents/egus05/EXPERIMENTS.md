@@ -118,3 +118,31 @@ B안에 정밀 벡터 기하 추출, 수식 엔진, 2-Pass 구조화, SSIM Hill-
 | `egus05_b_json_casefix_1125` | B안 + `case/default` 보정 | 3 | 1.00 | 0.3906 |
 | `egus05_b_json_1124` | B안 기본 + ReAct | 3 | 1.00 | **0.4026** |
 
+---
+
+## 7. 새 채점기(`origin/main` `1322390`, 글자 우선 짝짓기) 기준 재평가 및 `gemini-3.5-flash-lite` (`MEDIUM`) 전체 벤치마크
+
+### 1) 기존 `gemini-4-hydrogen` 결과 재평가 (`$0`)
+- `egus05_b_grid_v3_neweval` (3문서): `M0=1.00`, Overall **0.4852** (`report_0` 0.646, `legal_0` 0.516, `exam_1` 0.294)
+- `egus05_v4_full_low_neweval` (3문서): `M0=1.00`, Overall **0.4834** (`report_0` 0.647, `resume_0` 0.488, `exam_1` 0.315)
+- `egus05_b_json_neweval` (3문서): `M0=1.00`, Overall **0.4769** (`resume_0` 0.595, `report_0` 0.566, `exam_1` 0.270)
+- `egus05_b_grid_low_neweval` (5문서): `M0=1.00`, Overall **0.4695** (5문서 `LOW` 1위: `report_0` 0.627, `legal_0` 0.501, `resume_0` 0.478, `paper_0` 0.448, `exam_1` 0.294)
+- `egus05_h_direct_low_neweval` (5문서): `M0=1.00`, Overall **0.4431** (`M1`은 높으나 `M5`가 `0.000~0.079` 수준)
+
+### 2) `gemini-3.5-flash-lite` (`MEDIUM`) — `dev` 10문서 3종 비교
+- `direct` (`egus05_fl_direct_med_dev`, 10문서): `M0=1.00`, Overall **0.1825** (`resume_5` 제외 9문서 평균 **0.1991**)
+- `json` (`egus05_fl_json_med_dev`, 10문서): `M0=0.90`, Overall **0.2792** (`resume_5` 제외 9문서 평균 **0.3102**)
+- `grid` (`egus05_fl_grid_med_dev`, `resume_5` 한글 COM 멈춤 제외 9문서): `M0=1.00`, Overall **0.3299** (`report_0` 0.496, `legal_0` 0.473, `resume_0` 0.449, `paper_5` 0.448, `exam_1` 0.294)
+
+### 3) `gemini-3.5-flash-lite` (`MEDIUM`) — `test` 41문서 3종 비교
+
+| 장르 | 문서 수 | `direct` (`M0` / Overall) | `json` (`M0` / Overall) | `grid` (`M0` / Overall) |
+|---|---:|---:|---:|---:|
+| `exam` | 9 | 1.00 / 0.2493 | 1.00 / **0.2533** | 1.00 / 0.2278 |
+| `paper` | 8 | 0.88 / **0.3332** | 1.00 / 0.2907 | 1.00 / 0.2943 |
+| `legal` | 8 | 1.00 / 0.3273 | 1.00 / 0.4034 | 1.00 / **0.4500** |
+| `resume` | 8 | 1.00 / 0.1826 | 1.00 / **0.4064** | 0.62 / 0.1391 (`3건 M0=0`) |
+| `report` | 8 | 0.88 / 0.2361 | 0.88 / 0.3958 | 1.00 / **0.5166** |
+| **전체** | **41** | **0.95 / 0.2653** | **0.98 / 0.3476** | **0.93 / 0.3232** |
+
+
