@@ -32,11 +32,14 @@ INPUTS = ROOT / "data" / "inputs"
 HARNESS = HERE / "harness" / "agent.ts"
 PIPELINE = HERE / "pipeline.py"
 AGENT_DIR = HERE / "pi"                    # pi 인증·모델 캐시 (전역 ~/.pi와 분리)
-TOOLS = ["read", "write", "edit"]          # 모델이 쓰는 도구: pi 기본 도구 중 파일 읽기·쓰기만, bash 없음
+MCP_SERVER = HERE / "mcp" / "server.py"    # 모델용 도구 MCP 서버 (FastMCP). pi에서 mcp__hwpx__<도구>
+# 모델이 쓰는 도구 묶음. files = pi 기본 도구 중 파일 읽기·쓰기만(bash 없음), check = files + check_ir(MCP)
+TOOLSETS = {"files": ["read", "write", "edit"],
+            "check": ["read", "write", "edit", "mcp__hwpx__check_ir"]}
 # 작업 폴더는 저장소 밖에 둔다 (상위 폴더를 거슬러 올라가도 저장소·정답이 없게). 끝나면 results/{exp}/work/로 복사
 RUN_ROOT = Path(os.environ.get("PDF2HWPX_RUN_ROOT", Path.home() / ".cache" / "pdf2hwpx_runs"))
 # 결과 폴더로 옮기지 않는 파일: 입력 PDF에서 다시 만들 수 있거나 저장소에 이미 있는 것
-SKIP_COPY = ("input.pdf", "page_*.png", "schema.json", "example.json")
+SKIP_COPY = ("input.pdf", "page_*.png", "page_*.json", "schema.json", "example.json")
 
 
 def load_env():
@@ -73,9 +76,10 @@ def harness_config(args, doc: str, work: Path, out: Path, exp_dir: Path) -> dict
     return {"doc": doc, "inputPdf": str(INPUTS / f"{doc}.pdf"), "workDir": str(work), "outDir": str(out),
             "predPath": str(exp_dir / "pred" / f"{doc}.hwpx"), "dpi": args.dpi,
             "python": sys.executable, "pipelineScript": str(PIPELINE), "agentDir": str(AGENT_DIR),
+            "mcpServer": str(MCP_SERVER) if args.toolset != "files" else None,
             "systemPromptPath": str(HERE / "prompts" / f"{args.prompt}.md"),
             "provider": args.provider, "model": args.model, "thinking": args.thinking,
-            "tools": TOOLS, "timeoutSec": args.timeout}
+            "tools": TOOLSETS[args.toolset], "timeoutSec": args.timeout}
 
 
 def save_record(work: Path, out: Path, dst: Path):
@@ -112,7 +116,7 @@ def _run_doc(args, doc, exp_dir, env, work, out, rec) -> dict:
     cfg = harness_config(args, doc, work, out, exp_dir)
     (out / "config.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
     if args.dry_run:
-        prep = pipeline.prepare(INPUTS / f"{doc}.pdf", work, args.dpi)
+        prep = pipeline.prepare(INPUTS / f"{doc}.pdf", work, args.dpi, check_tool=args.toolset != "files")
         print("  작업 폴더:", prep["files"])
         print("  사용자 메시지:", prep["user_prompt"])
         print("  하네스 설정:", json.dumps(cfg, ensure_ascii=False, indent=2).replace("\n", "\n  "))
@@ -148,7 +152,9 @@ def main():
     ap.add_argument("--provider", help="anthropic | openrouter …")
     ap.add_argument("--model", help="provider 안 모델 id (pi --list-models 로 확인)")
     ap.add_argument("--thinking", default="medium", choices=["off", "minimal", "low", "medium", "high", "xhigh", "max"])
-    ap.add_argument("--prompt", default="llm_only", help="prompts/{이름}.md")
+    ap.add_argument("--toolset", default="check", choices=list(TOOLSETS),
+                    help="모델이 쓰는 도구: files = read·write·edit, check = + check_ir(MCP)")
+    ap.add_argument("--prompt", default="base", help="prompts/{이름}.md (llm_only = 쪽 정보 JSON 없던 때)")
     ap.add_argument("--dpi", type=int, default=300, help="에이전트에 보여 줄 쪽 이미지 DPI")
     ap.add_argument("--timeout", type=int, default=1800, help="문서당 초")
     ap.add_argument("--dry-run", action="store_true")
@@ -174,7 +180,7 @@ def main():
     env = load_env()
     log = {"exp": args.exp, "started_at": datetime.now().isoformat(timespec="seconds"), "commit": git_hash(),
            "harness": "pi SDK (agents/hslee/harness/agent.ts)", "provider": args.provider, "model": args.model,
-           "thinking": args.thinking, "prompt": args.prompt, "tools": TOOLS, "dpi": args.dpi,
+           "thinking": args.thinking, "prompt": args.prompt, "toolset": args.toolset, "tools": TOOLSETS[args.toolset], "dpi": args.dpi,
            "split": args.split, "docs": []}
     for d in docs:
         print(f"[{d}]", flush=True)
