@@ -1,4 +1,4 @@
-"""중간 산출물(JSON, 스키마 v0.2) → HWPX 매핑 도구
+"""중간 산출물(JSON, 스키마 v0.3) → HWPX 매핑 도구
 
 사용법:
     python mapping\\ir2hwpx.py 입력.json 출력.hwpx
@@ -26,7 +26,7 @@ from lxml import etree
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE / "template" / "blank.hwpx"
-SCHEMA = HERE / "schema" / "ir_v0.2.schema.json"
+SCHEMA = HERE / "schema" / "ir_v0.3.schema.json"     # 0.2 문서도 통과 (새 항목은 모두 선택)
 
 NS = {
     "hp": "http://www.hancom.co.kr/hwpml/2011/paragraph",
@@ -192,8 +192,11 @@ class Header:
         cp.set("height", str(pt(s["size"])))
         cp.set("textColor", s.get("color", "#000000").upper())
         cp.set("shadeColor", s["shade"].upper() if s.get("shade") else "none")
-        fid = str(self.font_id(s["font"]))
-        for name, val in (("fontRef", fid), ("spacing", str(int(round(s.get("spacing", 0))))),
+        fonts = s.get("fonts") or {}
+        ref = cp.find(f"{HH}fontRef")
+        for lang in LANGS:                                   # 언어별 글꼴, 없는 언어는 한글 글꼴 (v0.3)
+            ref.set(lang, str(self.font_id(fonts.get(lang) or s["font"])))
+        for name, val in (("spacing", str(int(round(s.get("spacing", 0))))),
                           ("ratio", str(int(round(s.get("ratio", 100)))))):
             el = cp.find(f"{HH}{name}")
             for lang in LANGS:
@@ -489,7 +492,7 @@ class Builder:
         if "image" in it:
             return self.picture(it["image"])
         if "textbox" in it:
-            return self.shape_obj("rect", it["textbox"], textbox=True)
+            return self.shape_obj(it["textbox"].get("kind", "rect"), it["textbox"], textbox=True)
         if "shape" in it:
             return self.shape_obj(it["shape"]["kind"], it["shape"])
         if "note" in it:
@@ -501,12 +504,14 @@ class Builder:
         script = it["equation"]
         el = etree.Element(f"{HP}equation", id=str(self.next_inst()), zOrder="0", numberingType="EQUATION",
                            textWrap="TOP_AND_BOTTOM", textFlow="BOTH_SIDES", lock="0", dropcapstyle="None",
-                           version="Equation Version 60", baseLine="66",
+                           version="Equation Version 60", baseLine=str(int(round(it.get("baseline", 85)))),
                            textColor=self.char_color.get(it["charStyle"], "#000000").upper(),
                            baseUnit=str(pt(size)), lineMode="CHAR", font="HancomEQN")
-        # 크기는 대략값 (한글이 열 때 다시 계산하는지 확인 필요)
-        w = max(1, len(re.sub(r"\s+", "", script))) * pt(size) // 2
-        etree.SubElement(el, f"{HP}sz", width=str(w), widthRelTo="ABSOLUTE", height=str(int(pt(size) * 2.3)),
+        # 크기: JSON에 있으면 그 값 (PDF 수식 글자 상자), 없으면 대략값. 한글은 열 때 저장된 크기로 그리고
+        # 수식을 편집할 때만 다시 계산하므로 정확해야 함 (대략값이면 처음 열 때 띄어쓰기가 틀어져 보임)
+        w = hu(it["width"]) if it.get("width") else max(1, len(re.sub(r"\s+", "", script))) * pt(size) // 2
+        h = hu(it["height"]) if it.get("height") else int(pt(size) * 2.3)
+        etree.SubElement(el, f"{HP}sz", width=str(w), widthRelTo="ABSOLUTE", height=str(h),
                          heightRelTo="ABSOLUTE", protect="0")
         self.pos(el, {"mode": "inline"}, "equation")
         etree.SubElement(el, f"{HP}outMargin", left="56", right="56", top="0", bottom="0")
@@ -665,10 +670,18 @@ class Builder:
         st = self.shape_styles.get(o.get("shapeStyle"), {})
         line = st.get("line") or {}
         pl = o["placement"]
+        pts = None
         if kind == "line":
             (x1, y1), (x2, y2) = o.get("start", [pl["x"], pl["y"]]), o.get("end", [pl["x"], pl["y"]])
             pl = {**pl, "mode": "fixed", "x": min(x1, x2), "y": min(y1, y2)}
             w, h = hu(abs(x2 - x1)), hu(abs(y2 - y1))
+        elif kind == "polygon":                     # 꼭짓점(용지 기준 mm) → 감싸는 상자 기준 HWPUNIT (v0.3)
+            pts = [list(p) for p in o["points"]]
+            if pts[0] != pts[-1]:
+                pts.append(pts[0])                  # 한글은 닫는 점까지 저장
+            x0, y0 = min(p[0] for p in pts), min(p[1] for p in pts)
+            pl = {**pl, "mode": "fixed", "x": x0, "y": y0} if pl.get("mode") != "inline" else pl
+            w, h = hu(max(p[0] for p in pts) - x0), hu(max(p[1] for p in pts) - y0)
         else:
             w, h = hu(o["width"]), hu(o["height"])
         inst = self.next_inst()
@@ -676,18 +689,24 @@ class Builder:
                      textWrap=self.wrap(pl, "IN_FRONT_OF_TEXT"), textFlow="BOTH_SIDES", lock="0",
                      dropcapstyle="None", href="", groupLevel="0", instid=str(inst))
         if kind == "rect":
-            attrs["ratio"] = "0"
+            attrs["ratio"] = str(int(round(o.get("round", 0))))       # 모서리 둥글기 % (v0.3)
         el = etree.Element(f"{HP}{kind}", **attrs)
         self.shape_common(el, w, h)
         lt = BORDER_TYPES.get(line.get("type", "solid"), "SOLID")
+        ends = {"none": "NORMAL", "arrow": "ARROW", "spear": "SPEAR", "concave_arrow": "CONCAVE_ARROW",
+                "diamond": "EMPTY_DIAMOND", "circle": "EMPTY_CIRCLE", "box": "EMPTY_BOX"}
+        size = {"small": "SMALL_SMALL", "medium": "MEDIUM_MEDIUM", "large": "LARGE_LARGE"}
         etree.SubElement(el, f"{HP}lineShape", color=line.get("color", "#000000").upper(),
-                         width=str(hu(line.get("width", 0.12)) if lt != "NONE" else 0), style=lt, endCap="FLAT",
-                         headStyle="NORMAL", tailStyle="NORMAL", headfill="1", tailfill="1", headSz="MEDIUM_MEDIUM",
-                         tailSz="MEDIUM_MEDIUM", outlineStyle="NORMAL", alpha="0")
+                         width=str(hu(line.get("width", 0.12)) if lt != "NONE" else 0), style=lt,
+                         endCap=line.get("cap", "flat").upper(),
+                         headStyle=ends[line.get("head", "none")], tailStyle=ends[line.get("tail", "none")],
+                         headfill="1", tailfill="1", headSz=size[line.get("headSize", "medium")],
+                         tailSz=size[line.get("tailSize", "medium")], outlineStyle="NORMAL", alpha="0")
         if kind != "line":
+            # 채우기가 없으면 투명 (예전에는 글상자를 흰색 불투명으로 만들어 뒤의 선·글자를 가렸음)
             fb = etree.SubElement(el, f"{HC}fillBrush")
             etree.SubElement(fb, f"{HC}winBrush", faceColor=(st.get("fill") or "#FFFFFF").upper(), hatchColor="#000000",
-                             alpha="0" if st.get("fill") or textbox else "255")
+                             alpha="0" if st.get("fill") else "255")
         etree.SubElement(el, f"{HP}shadow", type="NONE", color="#B2B2B2", offsetX="0", offsetY="0", alpha="0")
         if textbox:
             dt = etree.SubElement(el, f"{HP}drawText", lastWidth=str(w), name="", editable="0")
@@ -704,6 +723,10 @@ class Builder:
             for i, (x, y) in enumerate(((0, 0), (w, 0), (w, h), (0, h))):
                 etree.SubElement(el, f"{HC}pt{i}", x=str(x), y=str(y))
             comment = "사각형입니다."
+        elif kind == "polygon":
+            for px, py in pts:
+                etree.SubElement(el, f"{HC}pt", x=str(hu(px) - hu(x0)), y=str(hu(py) - hu(y0)))
+            comment = "다각형입니다."
         else:
             for tag, (x, y) in (("center", (w // 2, h // 2)), ("ax1", (w, h // 2)), ("ax2", (w // 2, 0)),
                                 ("start1", (0, 0)), ("end1", (0, 0)), ("start2", (0, 0)), ("end2", (0, 0))):
@@ -714,6 +737,8 @@ class Builder:
 
     def note(self, it):
         kind = "FOOTNOTE" if it["note"] == "footnote" else "ENDNOTE"
+        if self.counters[kind] == 0:                 # 시작 번호 (v0.3 startNumbers)
+            self.counters[kind] = (self.doc.get("startNumbers") or {}).get(it["note"], 1) - 1
         self.counters[kind] += 1
         ctrl = etree.Element(f"{HP}ctrl")
         tag = "footNote" if kind == "FOOTNOTE" else "endNote"
@@ -765,6 +790,14 @@ def build(doc: dict, image_dir: Path):
     for k in ("header", "footer", "left", "right", "top", "bottom"):
         mg.set(k, str(hu(page["margin"][k])))
     mg.set("gutter", str(hu(page["margin"].get("gutter", 0))))
+    sn = doc.get("startNumbers") or {}                # 시작 번호 (v0.3): 쪽 번호, 각주·미주 번호
+    if sn.get("page"):
+        secpr.find(f"{HP}startNum").set("page", str(sn["page"]))
+    for key, tag in (("footnote", "footNotePr"), ("endnote", "endNotePr")):
+        if sn.get(key):
+            num = secpr.find(f"{HP}{tag}/{HP}numbering")
+            if num is not None:
+                num.set("newNum", str(sn[key]))
 
     def col_pr(cols):
         c = etree.Element(f"{HP}colPr", id="", type="NEWSPAPER", layout="LEFT", colCount=str(cols.get("count", 1)),

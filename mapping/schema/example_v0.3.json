@@ -1,0 +1,646 @@
+{
+  "version": "0.3",
+  "page": {
+    "width": 210,
+    "height": 297,
+    "margin": {
+      "top": 20,
+      "bottom": 15,
+      "left": 30,
+      "right": 30,
+      "header": 15,
+      "footer": 15
+    },
+    "obs": {
+      "width": 210.0,
+      "height": 297.0,
+      "pages": 1
+    }
+  },
+  "styles": {
+    "char": [
+      {
+        "id": "body",
+        "font": "함초롬바탕",
+        "size": 10,
+        "fonts": {
+          "latin": "Times New Roman",
+          "symbol": "함초롬돋움"
+        }
+      },
+      {
+        "id": "title",
+        "font": "함초롬돋움",
+        "size": 16,
+        "bold": true
+      },
+      {
+        "id": "sup",
+        "font": "함초롬바탕",
+        "size": 10,
+        "script": "super"
+      },
+      {
+        "id": "small",
+        "font": "함초롬돋움",
+        "size": 9
+      }
+    ],
+    "para": [
+      {
+        "id": "p_body",
+        "name": "본문",
+        "charStyle": "body",
+        "align": "justify"
+      },
+      {
+        "id": "p_title",
+        "name": "제목",
+        "charStyle": "title",
+        "align": "center",
+        "spaceAfter": 10
+      },
+      {
+        "id": "p_cell",
+        "name": "표 내용",
+        "charStyle": "body",
+        "align": "center"
+      },
+      {
+        "id": "p_h1",
+        "name": "개요 1",
+        "charStyle": "body",
+        "align": "justify",
+        "heading": {
+          "type": "outline",
+          "level": 1
+        }
+      },
+      {
+        "id": "p_num1",
+        "name": "번호 목록",
+        "charStyle": "body",
+        "align": "justify",
+        "heading": {
+          "type": "number",
+          "level": 1,
+          "list": "num"
+        }
+      },
+      {
+        "id": "p_fixed",
+        "align": "justify",
+        "lineSpacing": {
+          "type": "fixed",
+          "value": 20
+        }
+      }
+    ],
+    "cell": [
+      {
+        "id": "c_head",
+        "fill": "#D9D9D9",
+        "top": {
+          "type": "double_slim",
+          "width": 0.7
+        }
+      },
+      {
+        "id": "c_body"
+      }
+    ],
+    "shape": [
+      {
+        "id": "s_box",
+        "line": {
+          "type": "solid",
+          "width": 0.12,
+          "color": "#000000"
+        }
+      },
+      {
+        "id": "s_arrow",
+        "line": {
+          "type": "solid",
+          "width": 0.4,
+          "color": "#1F4E79",
+          "tail": "arrow",
+          "tailSize": "medium",
+          "cap": "round"
+        }
+      },
+      {
+        "id": "s_fill",
+        "line": {
+          "type": "solid",
+          "width": 0.12
+        },
+        "fill": "#DDEBF7"
+      }
+    ],
+    "lists": [
+      {
+        "id": "num",
+        "type": "number",
+        "levels": [
+          {
+            "format": "^1."
+          },
+          {
+            "format": "^1.^2."
+          }
+        ]
+      }
+    ]
+  },
+  "headers": [
+    {
+      "apply": "both",
+      "paragraphs": [
+        {
+          "paraStyle": "p_body",
+          "items": [
+            {
+              "text": "머리말",
+              "charStyle": "small"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "pageNumber": {
+    "position": "bottom-center",
+    "side": "-"
+  },
+  "sections": [
+    {
+      "columns": {
+        "count": 1
+      },
+      "paragraphs": [
+        {
+          "paraStyle": "p_title",
+          "items": [
+            {
+              "text": "실험 보고서",
+              "charStyle": "title",
+              "obs": {
+                "page": 1,
+                "bbox": [
+                  83.1,
+                  20.0,
+                  43.8,
+                  5.6
+                ],
+                "font": "HCRDotum-Bold",
+                "size": 16.0,
+                "color": "#000000",
+                "flags": [
+                  "bold"
+                ]
+              }
+            }
+          ],
+          "obs": {
+            "page": 1,
+            "bbox": [
+              83.1,
+              20.0,
+              43.8,
+              5.6
+            ],
+            "lines": [
+              {
+                "bbox": [
+                  83.1,
+                  20.0,
+                  43.8,
+                  5.6
+                ],
+                "baseline": 24.8,
+                "text": "실험 보고서"
+              }
+            ]
+          }
+        },
+        {
+          "paraStyle": "p_h1",
+          "items": [
+            {
+              "text": "개요",
+              "charStyle": "body"
+            }
+          ]
+        },
+        {
+          "paraStyle": "p_body",
+          "items": [
+            {
+              "text": "넓이는 ",
+              "charStyle": "body"
+            },
+            {
+              "equation": "{a} over {b}",
+              "charStyle": "body",
+              "obs": {
+                "page": 1,
+                "bbox": [
+                  48.2,
+                  40.1,
+                  4.0,
+                  7.2
+                ]
+              },
+              "width": 18.5,
+              "height": 5.2,
+              "baseline": 85
+            },
+            {
+              "text": " 이다",
+              "charStyle": "body"
+            },
+            {
+              "text": "1",
+              "charStyle": "sup"
+            },
+            {
+              "control": "tab"
+            },
+            {
+              "text": "중요",
+              "charStyle": "body",
+              "highlight": "#FFFF00"
+            },
+            {
+              "note": "footnote",
+              "paragraphs": [
+                {
+                  "paraStyle": "p_body",
+                  "items": [
+                    {
+                      "text": " 각주 내용",
+                      "charStyle": "small"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "paraStyle": "p_body",
+          "items": [
+            {
+              "table": {
+                "colWidths": [
+                  30,
+                  60
+                ],
+                "rows": [
+                  {
+                    "cells": [
+                      {
+                        "colSpan": 2,
+                        "cellStyle": "c_head",
+                        "paragraphs": [
+                          {
+                            "paraStyle": "p_cell",
+                            "items": [
+                              {
+                                "text": "제목",
+                                "charStyle": "body"
+                              }
+                            ]
+                          }
+                        ],
+                        "obs": {
+                          "page": 1,
+                          "bbox": [
+                            30,
+                            60,
+                            90,
+                            10
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "cells": [
+                      {
+                        "cellStyle": "c_body",
+                        "paragraphs": [
+                          {
+                            "paraStyle": "p_cell",
+                            "items": [
+                              {
+                                "text": "A",
+                                "charStyle": "body"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "cellStyle": "c_body",
+                        "paragraphs": [
+                          {
+                            "paraStyle": "p_cell",
+                            "items": [
+                              {
+                                "image": {
+                                  "src": "crops/p1_img0.png",
+                                  "width": 20,
+                                  "height": 15,
+                                  "obs": {
+                                    "page": 1,
+                                    "bbox": [
+                                      75,
+                                      72,
+                                      20,
+                                      15
+                                    ],
+                                    "image": {
+                                      "pxWidth": 400,
+                                      "pxHeight": 300
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "caption": {
+                  "side": "top",
+                  "paragraphs": [
+                    {
+                      "paraStyle": "p_cell",
+                      "items": [
+                        {
+                          "text": "표 ",
+                          "charStyle": "body"
+                        },
+                        {
+                          "control": "autoNumber"
+                        },
+                        {
+                          "text": " 결과",
+                          "charStyle": "body"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "obs": {
+                  "page": 1,
+                  "bbox": [
+                    30,
+                    60,
+                    90,
+                    30
+                  ],
+                  "strokes": [
+                    [
+                      30,
+                      60,
+                      120,
+                      60,
+                      0.7,
+                      "#000000"
+                    ],
+                    [
+                      30,
+                      90,
+                      120,
+                      90,
+                      0.12,
+                      "#000000"
+                    ]
+                  ],
+                  "fills": [
+                    [
+                      30,
+                      60,
+                      90,
+                      10,
+                      "#D9D9D9"
+                    ]
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "paraStyle": "p_num1",
+          "items": [
+            {
+              "text": "첫째 항목",
+              "charStyle": "body"
+            }
+          ]
+        },
+        {
+          "paraStyle": "p_body",
+          "items": [
+            {
+              "textbox": {
+                "width": 60,
+                "height": 20,
+                "placement": {
+                  "mode": "fixed",
+                  "x": 120,
+                  "y": 200
+                },
+                "shapeStyle": "s_box",
+                "paragraphs": [
+                  {
+                    "paraStyle": "p_cell",
+                    "items": [
+                      {
+                        "text": "보기",
+                        "charStyle": "body"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "shape": {
+                "kind": "line",
+                "placement": {
+                  "mode": "fixed",
+                  "x": 30,
+                  "y": 250,
+                  "relTo": "paper"
+                },
+                "start": [
+                  30,
+                  250
+                ],
+                "end": [
+                  180,
+                  250
+                ],
+                "shapeStyle": "s_box"
+              }
+            }
+          ]
+        },
+        {
+          "paraStyle": "p_title",
+          "items": [
+            {
+              "text": "v0.3 예시: 화살표 선, 둥근 사각형, 타원 글상자, 다각형 글상자",
+              "charStyle": "body"
+            },
+            {
+              "shape": {
+                "kind": "line",
+                "placement": {
+                  "mode": "fixed",
+                  "x": 30,
+                  "y": 230
+                },
+                "start": [
+                  30,
+                  230
+                ],
+                "end": [
+                  90,
+                  230
+                ],
+                "shapeStyle": "s_arrow"
+              }
+            },
+            {
+              "shape": {
+                "kind": "rect",
+                "placement": {
+                  "mode": "fixed",
+                  "x": 100,
+                  "y": 222
+                },
+                "width": 30,
+                "height": 16,
+                "round": 20,
+                "shapeStyle": "s_fill"
+              }
+            },
+            {
+              "textbox": {
+                "kind": "ellipse",
+                "placement": {
+                  "mode": "fixed",
+                  "x": 135,
+                  "y": 220
+                },
+                "width": 40,
+                "height": 20,
+                "vAlign": "center",
+                "paragraphs": [
+                  {
+                    "paraStyle": "p_title",
+                    "items": [
+                      {
+                        "text": "타원 글상자",
+                        "charStyle": "body"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "textbox": {
+                "kind": "polygon",
+                "placement": {
+                  "mode": "fixed",
+                  "x": 30,
+                  "y": 245
+                },
+                "width": 50,
+                "height": 14,
+                "points": [
+                  [
+                    30,
+                    245
+                  ],
+                  [
+                    70,
+                    245
+                  ],
+                  [
+                    80,
+                    252
+                  ],
+                  [
+                    70,
+                    259
+                  ],
+                  [
+                    30,
+                    259
+                  ]
+                ],
+                "shapeStyle": "s_fill",
+                "vAlign": "center",
+                "paragraphs": [
+                  {
+                    "paraStyle": "p_title",
+                    "items": [
+                      {
+                        "text": "다각형 글상자",
+                        "charStyle": "body"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "shape": {
+                "kind": "polygon",
+                "placement": {
+                  "mode": "fixed",
+                  "x": 95,
+                  "y": 245
+                },
+                "points": [
+                  [
+                    95,
+                    259
+                  ],
+                  [
+                    105,
+                    245
+                  ],
+                  [
+                    115,
+                    259
+                  ]
+                ],
+                "shapeStyle": "s_fill"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "source": {
+    "pdf": "data/inputs/report_x.pdf",
+    "pages": 1,
+    "extractor": "pymupdf-1.26"
+  },
+  "startNumbers": {
+    "page": 3,
+    "footnote": 2
+  }
+}

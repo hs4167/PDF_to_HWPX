@@ -5,8 +5,11 @@
 ```
 mapping/
 ├─ ir2hwpx.py                  매핑 도구
-├─ schema/ir_v0.2.schema.json  JSON 스키마 (v0.2)
-├─ schema/example_v0.2.json    예시 (crops/에 예시 그림)
+├─ hwpx2ir.py                  역변환 (정답 HWPX → JSON, 왕복 검증용, 스키마로 못 쓰는 것은 손실 목록)
+├─ roundtrip.py                왕복 검증 (dev 정답 → hwpx2ir → ir2hwpx → 오프라인 비교, results/{exp}/roundtrip.md)
+├─ schema/ir_v0.3.schema.json  JSON 스키마 (v0.3, 매핑 도구가 씀. 0.2 문서도 통과)
+├─ schema/example_v0.3.json    예시 (v0.3 항목 포함, crops/에 예시 그림)
+├─ schema/ir_v0.2.schema.json  이전 스키마 (이전 실험 재현용)
 └─ template/blank.hwpx         빈 한글 문서 (header 기본 정의·구역 설정의 바탕)
 ```
 
@@ -36,6 +39,14 @@ python mapping/ir2hwpx.py 입력.json 출력.hwpx --images 그림폴더
 | 머리말·꼬리말·쪽 번호 | 시작 쪽 첫 문단의 run 안 컨트롤 |
 | 줄 배치 | 모두 비워 둠 (`<hp:linesegarray/>`) → 한글이 다시 계산 |
 | `obs` | 쓰지 않음 |
+| (v0.3) 수식 `width`·`height`·`baseline` | `hp:sz`, `baseLine` (없으면 대략값·85) |
+| (v0.3) 글자 `fonts` | 언어별 `fontRef` (없는 언어는 `font`) |
+| (v0.3) `shape`·`textbox`의 `kind: polygon` + `points` | `hp:polygon` + `hc:pt` (감싸는 상자 기준, 닫는 점 추가), 종이 기준 고정 |
+| (v0.3) `textbox`의 `kind: ellipse` | `hp:ellipse` + `drawText` |
+| (v0.3) `round` | `hp:rect@ratio` |
+| (v0.3) `shapeStyle.line`의 `head`·`tail`·`headSize`·`tailSize`·`cap` | `lineShape@headStyle·tailStyle·headSz·tailSz·endCap` |
+| (v0.3) `startNumbers` | `secPr/startNum@page`, `footNotePr·endNotePr/numbering@newNum`, 각주 `autoNum@num` |
+| 채우기 없는 도형·글상자 | `winBrush alpha=255` (투명). 2026-11-30 전에는 글상자를 흰색 불투명으로 만들었음 |
 
 ## 아직 한글로 확인하지 않은 것
 

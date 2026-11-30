@@ -24,8 +24,8 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "mapping"))
 from ir2hwpx import convert as ir2hwpx_convert  # noqa: E402
 
-SCHEMA = ROOT / "mapping" / "schema" / "ir_v0.2.schema.json"
-EXAMPLE = ROOT / "mapping" / "schema" / "example_v0.2.json"
+SCHEMA = ROOT / "mapping" / "schema" / "ir_v0.3.schema.json"
+EXAMPLE = ROOT / "mapping" / "schema" / "example_v0.3.json"
 
 # 그림: LLM은 잘라낼 수 없으므로 src에 "crop:p{쪽}:{x},{y},{w},{h}"(mm, 쪽 왼쪽 위 기준)를 쓰면 여기서 입력 PDF에서 잘라 준다
 CROP_RE = re.compile(r"^crop:p(\d+):([\d.]+),([\d.]+),([\d.]+),([\d.]+)$")
@@ -123,6 +123,7 @@ def page_info_json(page, number: int) -> dict:
             "width": _mm(d["width"]) if d.get("width") else None,
             "dashes": d.get("dashes") if d.get("dashes") not in (None, "[] 0") else None,
             "closed": bool(d.get("closePath")), "segments": segs,
+            "cap": {0: "flat", 1: "round", 2: "square"}.get((d.get("lineCap") or (0,))[0]) if d.get("color") else None,
         })
 
     images = [{"bbox": _box(i["bbox"]), "pixels": [i["width"], i["height"]], "xref": i.get("xref")}

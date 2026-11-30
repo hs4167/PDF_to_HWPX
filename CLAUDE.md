@@ -59,11 +59,11 @@ feat: JSON → HWPX 매핑 도구와 스키마 v0.2 추가
 - 평가 도구 완료: 개발용 10개 자기 확인 모든 지표 1.0 (`results/selfcheck_dev/`, IoU 짝짓기 기준)
 - 짝짓기를 글자 우선으로 변경 (2026-11-27, `eval/match.py`, Plan 4.1). WSL에서 정답 구역 캐시로 자기 확인 1.0, Windows `run_eval.py --pred GT` 재확인은 아직
 - XML 규칙 실험 완료: 개발용 정답에 나오는 문법 확인 (바탕쪽·칸 영역·다각형·묶음 개체·OLE는 범위 밖, 감추기·새 번호는 낮은 우선순위)
-- 중간 산출물 스키마 v0.2 초안 (`mapping/schema/ir_v0.2.schema.json`), 매핑 도구 1차 (`mapping/ir2hwpx.py`, 한글에서 열림 확인)
+- 중간 산출물 스키마 v0.3 (`mapping/schema/ir_v0.3.schema.json`, 2026-11-30: 수식 크기, 언어별 글꼴, 다각형, 타원 글상자, 둥근 모서리, 선 끝 모양, 시작 번호), 매핑 도구 (`mapping/ir2hwpx.py`)
 
 ## 다음 할 일
 
-1. **왕복 검증**: 정답 HWPX → JSON 역변환 도구(`mapping/hwpx2ir.py`) → `ir2hwpx.py` → `eval/run_eval.py`. 이 점수 = 스키마로 표현할 수 있는 최대치. 빠진 표현이 있으면 스키마 보완
+1. **왕복 검증**: `mapping/hwpx2ir.py`·`roundtrip.py` (2026-11-30). v0.2는 `results/hslee_roundtrip_1130/` (Windows 평가 완료: M0~M3·M4-b ≈1, M4-a 0, M5 0.001~0.43), v0.3은 `results/hslee_roundtrip_v03_1130/` (오프라인만). M5가 낮은 원인 분석과 v0.3 Windows 평가 남음
 2. 한글에서 확인할 것: 수식 크기 대략값을 한글이 다시 계산하는지, 행 높이 생략 시 내용에 맞게 늘어나는지, 탭 폭 고정값(4000), 단 개수가 바뀌는 두 번째 section, 표·수식 문서에서 줄 배치를 비워도 되는지
 3. PDF 추출 도구: PyMuPDF로 `obs`(위치·글꼴·선·면·그림)를 채운 JSON 뼈대. 한글 PDF의 수식 글자는 PUA 코드(HyhwpEQ 글꼴)로 남아 있음
 4. 에이전트 베이스라인: `agents/hslee/` — `run.py`(실험 러너) → `harness/agent.ts`(pi SDK, 준비 → LLM → 변환을 고정 순서로, 각 단계를 trajectory.html에 기록) + `pipeline.py`(고정 단계 Python). LLM only 실험 완료. 다음은 FastMCP로 모델용 도구 추가

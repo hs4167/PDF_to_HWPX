@@ -612,3 +612,9 @@ TEDS = 1 - \frac{\text{TreeEditDistance}(\text{예측 표},\ \text{정답 표})}
   - 고정 단계(준비·그림 잘라내기·변환)를 `run.py`에서 하네스로 옮김 (`agents/hslee/pipeline.py`를 하네스가 LLM 실행 앞뒤에 고정 순서로 부름, LLM 도구 아님). 각 단계를 세션에 `[pipeline:*]` 메시지로 남겨 `trajectory.html`에서 함께 봄. `[pipeline:prepare]`는 LLM 입력에도 들어감 (LLM only 실험 이후 변경, 그 결과와 조건이 조금 다름). `run.py`는 문서 목록·설정·기록만
   - 에이전트 입력에 쪽 정보 JSON(`page_k.json`) 추가: PDF에서 그대로 읽은 글자 조각(글꼴·크기·색·flags·bbox·기준선), 선·면, 그림 위치, 글꼴 목록만 (계산·추정값 없음, mm 단위). 기본 프롬프트를 `prompts/base.md`로 바꾸고 `llm_only.md`는 재현용으로 남김
   - 모델용 도구를 FastMCP 서버(`agents/hslee/mcp/server.py`, fastmcp 4.2.6)로 추가하고 첫 도구로 `check_ir`(최종 변환과 같은 코드로 임시 폴더에서 변환해 보고 오류 반환) 구현. 고정 단계는 계속 하네스가, 모델이 필요할 때 부르는 도구만 MCP로. `run.py --toolset files|check`(기본 check)로 비교. 같은 도구 오류 10번 연속이면 중단
+- **2026-11-30**
+  - 왕복 검증 도구(`mapping/hwpx2ir.py`, `roundtrip.py`) 추가. dev 오프라인 비교에서 M4-a 0의 원인은 매핑 도구가 빈 문서에서 복사하는 고정값(`textDir`, `shadow@color` 등)과 스키마에 없는 속성으로 확인 (고치지 않고 원인 파악까지만)
+  - 스키마 v0.3 (`mapping/schema/ir_v0.3.schema.json`): PDF에서 그대로 얻을 수 있는데 스키마에 없던 것만 추가. 수식 `width`·`height`·`baseline`, 글자 `fonts`(언어별 글꼴), 다각형(`kind: polygon` + `points`, 글상자도), 타원 글상자, 둥근 모서리 `round`, 선 끝 모양(`head`·`tail`·크기·`cap`), `startNumbers`(쪽·각주·미주 시작 번호). 모두 선택 항목이라 0.2 문서도 통과. PDF로 정확히 알 수 없는 것(묶음 개체 구조, 혼합 기준 배치, 문서 단위 기본값 등)은 넣지 않음
+  - 매핑 도구: 위 항목 반영, 수식 기준선 기본값 66 → 85 (dev 정답 다수), 채우기 없는 글상자를 투명으로 (흰색 불투명이 뒤의 선·글자를 가리던 문제). 역변환: 선·다각형 배율(orgSz→화면 크기) 반영, 묶음 개체는 안쪽 도형을 풀어서 옮김
+  - 에이전트: 작업 폴더 스키마·예시를 v0.3으로, `page_k.json` 선에 `cap` 추가, 프롬프트에 v0.3 항목을 쪽 정보로 채우는 법
+

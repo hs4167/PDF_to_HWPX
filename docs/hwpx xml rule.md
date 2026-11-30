@@ -669,6 +669,19 @@ hp:run
 
 ---
 
+### 3.18 v0.3 매핑에서 쓰는 XML (2026-11-30, **한글 확인 전**, dev 정답 XML 관찰)
+
+| 항목 | 정답에서 본 모양 | 매핑 도구가 쓰는 값 |
+|---|---|---|
+| 수식 크기·기준선 | `hp:equation@baseLine` = 상자 위에서 기준선까지 % (dev 85가 393/559개, 65·87·71 …), `hp:sz` = 저장된 상자 크기. 한글은 파일을 열 때 저장된 크기로 그리고 수식을 편집할 때만 다시 계산함 (대략값이면 처음 열 때 띄어쓰기가 틀어져 보임, 클릭하면 정상) | JSON `width`·`height`·`baseline`, 없으면 대략값·85 |
+| 수식 크기와 PDF | PDF의 `HyhwpEQ` 글자 상자 합 = 실제 렌더링 범위 (정답 구역과 0.1mm 이내). 저장된 `hp:sz`는 앞뒤 공백(`` ` ``·`~`) 폭을 포함해 exam_1에서 중앙값 1.05mm 더 넓음 | — |
+| 다각형 | `hp:polygon` + `hc:pt` 여러 개 (첫 점을 끝에 다시 씀), `drawText`로 글자를 담을 수 있음. 묶음 안 다각형은 `orgSz`·`curSz`·`scaMatrix`로 배율이 걸림 | 감싸는 상자 기준 HWPUNIT, 배율 1, 종이 기준 고정 |
+| 둥근 모서리 | `hp:rect@ratio` (dev 0·2·10·50) | JSON `round` |
+| 선 끝 모양 | `lineShape@headStyle·tailStyle` (dev는 모두 NORMAL), `headSz·tailSz` (SMALL_SMALL·MEDIUM_MEDIUM), `endCap` (FLAT·ROUND) | JSON `head`·`tail`·크기·`cap` |
+| 시작 번호 | `secPr/startNum@page` (0 = 앞 구역에 이어서), `footNotePr/numbering@newNum` | JSON `startNumbers` |
+| 묶음 개체 | `hp:container` 안 도형은 `hp:offset`(묶음 좌표, 음수는 2^32를 더한 값으로 저장)과 `curSz`(화면 크기). 묶음 전체에 `orgSz`→`curSz` 배율 | 스키마에 없음 (역변환은 안쪽 도형을 풀어서 옮김) |
+| 선 크기 | 정답 선은 `orgSz`가 작고 `curSz`·`sz`가 실제 길이인 경우가 있음 (배율) → `startPt`·`endPt`에 배율을 곱해야 실제 끝점 | — |
+
 ## 4. 그리기 개체 (선, 사각형·글상자)
 
 기준 파일: 빈 문서에 **선 1개 + 글자가 들어 있는 사각형(글상자) 1개**를 추가한 문서
