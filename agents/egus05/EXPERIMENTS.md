@@ -151,15 +151,15 @@ B안에 정밀 벡터 기하 추출, 수식 엔진, 2-Pass 구조화, SSIM Hill-
 
 ### 1) `dev` 공통 9문서 (`resume_5` 제외) 전체 Ablation
 
-| 실험 | 방식 | CoT | OCR | B안 JSON / Grid / ReAct | M0 | **9문서 평균** | 10문서 평균 |
-|---|---|---:|---:|---|---:|---:|---:|
-| `egus05_fl_direct_med_dev` | A안 Direct | ✗ | ✗ | - | 1.00 | **0.1991** | 0.1825 |
-| `egus05_fl_cot_med_dev` | A안 CoT | ✓ | ✗ | - | 0.89 | **0.1818** | - |
-| `egus05_fl_direct_ocr_med_dev` | A안 Direct+OCR | ✗ | ✓ | - | 0.89 | **0.2299** | 0.2434 (`resume_5=0.364`) |
-| `egus05_fl_cot_ocr_med_dev` | A안 CoT+OCR+규칙 | ✓ | ✓ | - | 0.89 | **0.2412** | - |
-| `egus05_fl_grid_nocot_dev` | B안 Grid (`No-CoT`) | ✗ | ✓ | Grid + `$0` 보정 (`react=0`) | **1.00** | **0.2780** | - |
-| `egus05_fl_json_med_dev` | B안 JSON + ReAct | ✓ | ✓ | JSON + ReAct R1 | **1.00** | **0.3102** | 0.2792 |
-| `egus05_fl_grid_med_dev` | **B안 Grid + CoT + ReAct** | ✓ | ✓ | **Grid + ReAct R1 + `$0` 보정** | **1.00** | **0.3299** | - |
+| 실험 | 방식 | CoT | OCR | B안 JSON | Grid 틀 | ReAct | `$0` 보정 | M0 | **9문서 평균** | 10문서 평균 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `egus05_fl_direct_med_dev` | A안 Direct | X | X | X | X | X | X | 1.00 | **0.1991** | 0.1825 |
+| `egus05_fl_cot_med_dev` | A안 CoT | O | X | X | X | X | X | 0.89 | **0.1818** | - |
+| `egus05_fl_direct_ocr_med_dev` | A안 Direct+OCR | X | O | X | X | X | X | 0.89 | **0.2299** | 0.2434 (`resume_5=0.364`) |
+| `egus05_fl_cot_ocr_med_dev` | A안 CoT+OCR+규칙 | O | O | X | X | X | X | 0.89 | **0.2412** | - |
+| `egus05_fl_grid_nocot_dev` | B안 Grid (`No-CoT`) | X | O | O | O | X | O | **1.00** | **0.2780** | - |
+| `egus05_fl_json_med_dev` | B안 JSON + ReAct | O | O | O | X | O | X | **1.00** | **0.3102** | 0.2792 |
+| `egus05_fl_grid_med_dev` | **B안 Grid + CoT + ReAct** | O | O | O | O | O | O | **1.00** | **0.3299** | - |
 
 ### 2) 최종 결론
 1. **A안(직접 XML) vs B안(중간 JSON → 결정론적 OWPML 매핑)**:
