@@ -3,3 +3,5 @@ pymupdf      # 입력 PDF → 쪽 PNG, 그림 잘라내기
 lxml         # mapping/ir2hwpx.py
 jsonschema   # mapping/ir2hwpx.py 검사
 fastmcp==4.2.6  # MCP 서버 (mcp/server.py, 모델용 도구)
+numpy        # render.py 겹쳐 그리기
+pillow       # render.py 겹쳐 그리기

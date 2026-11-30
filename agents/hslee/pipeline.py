@@ -34,7 +34,8 @@ MM = 72 / 25.4
 CROP_DPI = 300
 
 
-def user_prompt(n_pages: int, page_info: str, check_tool: bool = False, compare_tool: bool = False) -> str:
+def user_prompt(n_pages: int, page_info: str, check_tool: bool = False, compare_tool: bool = False,
+                render_tool: bool = False) -> str:
     pages = ", ".join(f"page_{i}.png" for i in range(1, n_pages + 1))
     jsons = ", ".join(f"page_{i}.json" for i in range(1, n_pages + 1))
     return (f"이 폴더의 쪽 이미지({pages})와 PDF에서 읽은 쪽 정보({jsons})를 read 도구로 모두 보고, "
@@ -43,7 +44,10 @@ def user_prompt(n_pages: int, page_info: str, check_tool: bool = False, compare_
             + ("ir.json을 쓴 뒤 check_ir 도구로 검사하고, 오류가 없을 때까지 고쳐 다시 검사하라. 통과해야 끝낸다."
                if check_tool else "끝나면 ir.json이 schema.json에 맞는지 다시 읽어 확인하라.")
             + (" check_ir가 통과하면 compare_pdf로 입력 PDF와 비교해 알려 준 차이를 고치고, 고친 뒤 check_ir를 다시 통과시켜라."
-               if compare_tool else ""))
+               if compare_tool else "")
+            + (" check_ir가 통과하면 render_pdf로 한글 렌더링을 입력 PDF와 비교하고, 렌더링 차이 그림(render_diff_k.png)을 read로 본 뒤"
+               " 어긋난 위치·크기·쪽 넘침을 고쳐라. 고친 뒤 check_ir를 다시 통과시켜라."
+               if render_tool else ""))
 
 
 # ------------------------------------------------------------------ PDF에서 그대로 읽은 쪽 정보 (page_k.json)
@@ -141,7 +145,8 @@ def page_info_json(page, number: int) -> dict:
     }
 
 
-def prepare(input_pdf: Path, work: Path, dpi: int, check_tool: bool = False, compare_tool: bool = False) -> dict:
+def prepare(input_pdf: Path, work: Path, dpi: int, check_tool: bool = False, compare_tool: bool = False,
+            render_tool: bool = False) -> dict:
     """작업 폴더에 입력 PDF·쪽 PNG·스키마만 둔다"""
     if work.exists():
         shutil.rmtree(work)
@@ -165,7 +170,7 @@ def prepare(input_pdf: Path, work: Path, dpi: int, check_tool: bool = False, com
     w, h = round(r.width / MM, 1), round(r.height / MM, 1)
     page_info = f"{w} × {h} mm, {n}쪽"
     return {"ok": True, "input": input_pdf.name, "pages": n, "page_mm": [w, h], "dpi": dpi, "page_json": counts,
-            "files": sorted(p.name for p in work.iterdir()), "user_prompt": user_prompt(n, page_info, check_tool, compare_tool)}
+            "files": sorted(p.name for p in work.iterdir()), "user_prompt": user_prompt(n, page_info, check_tool, compare_tool, render_tool)}
 
 
 def resolve_crops(ir_path: Path, pdf_path: Path, dpi: int = CROP_DPI) -> int:
@@ -616,6 +621,7 @@ def main():
     p.add_argument("--dpi", type=int, default=300)
     p.add_argument("--check-tool", action="store_true", help="사용자 메시지에 check_ir 도구 사용을 넣음")
     p.add_argument("--compare-tool", action="store_true", help="사용자 메시지에 compare_pdf 도구 사용을 넣음")
+    p.add_argument("--render-tool", action="store_true", help="사용자 메시지에 render_pdf 도구 사용을 넣음")
     c = sub.add_parser("convert")
     c.add_argument("--work", required=True)
     c.add_argument("--pred", required=True)
@@ -626,7 +632,7 @@ def main():
     a = ap.parse_args()
     try:
         if a.cmd == "prepare":
-            out = prepare(Path(a.input), Path(a.work), a.dpi, a.check_tool, a.compare_tool)
+            out = prepare(Path(a.input), Path(a.work), a.dpi, a.check_tool, a.compare_tool, a.render_tool)
         elif a.cmd == "check":
             out = check(Path(a.work))
         elif a.cmd == "compare":

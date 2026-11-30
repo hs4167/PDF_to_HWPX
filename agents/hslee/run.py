@@ -36,7 +36,8 @@ MCP_SERVER = HERE / "mcp" / "server.py"    # 모델용 도구 MCP 서버 (FastMC
 # 모델이 쓰는 도구 묶음. files = pi 기본 도구 중 파일 읽기·쓰기만(bash 없음), check = files + check_ir(MCP)
 TOOLSETS = {"files": ["read", "write", "edit"],
             "check": ["read", "write", "edit", "mcp__hwpx__check_ir"],
-            "compare": ["read", "write", "edit", "mcp__hwpx__check_ir", "mcp__hwpx__compare_pdf"]}
+            "compare": ["read", "write", "edit", "mcp__hwpx__check_ir", "mcp__hwpx__compare_pdf"],
+            "render": ["read", "write", "edit", "mcp__hwpx__check_ir", "mcp__hwpx__render_pdf"]}
 # 작업 폴더는 저장소 밖에 둔다 (상위 폴더를 거슬러 올라가도 저장소·정답이 없게). 끝나면 results/{exp}/work/로 복사
 RUN_ROOT = Path(os.environ.get("PDF2HWPX_RUN_ROOT", Path.home() / ".cache" / "pdf2hwpx_runs"))
 # 결과 폴더로 옮기지 않는 파일: 입력 PDF에서 다시 만들 수 있거나 저장소에 이미 있는 것
@@ -117,7 +118,7 @@ def _run_doc(args, doc, exp_dir, env, work, out, rec) -> dict:
     cfg = harness_config(args, doc, work, out, exp_dir)
     (out / "config.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
     if args.dry_run:
-        prep = pipeline.prepare(INPUTS / f"{doc}.pdf", work, args.dpi, check_tool=args.toolset != "files", compare_tool=args.toolset == "compare")
+        prep = pipeline.prepare(INPUTS / f"{doc}.pdf", work, args.dpi, check_tool=args.toolset != "files", compare_tool=args.toolset == "compare", render_tool=args.toolset == "render")
         print("  작업 폴더:", prep["files"])
         print("  사용자 메시지:", prep["user_prompt"])
         print("  하네스 설정:", json.dumps(cfg, ensure_ascii=False, indent=2).replace("\n", "\n  "))
@@ -154,7 +155,7 @@ def main():
     ap.add_argument("--model", help="provider 안 모델 id (pi --list-models 로 확인)")
     ap.add_argument("--thinking", default="medium", choices=["off", "minimal", "low", "medium", "high", "xhigh", "max"])
     ap.add_argument("--toolset", default="check", choices=list(TOOLSETS),
-                    help="모델이 쓰는 도구: files = read·write·edit, check = + check_ir(MCP), compare = + check_ir·compare_pdf(MCP)")
+                    help="모델이 쓰는 도구: files = read·write·edit, check = + check_ir(MCP), compare = + check_ir·compare_pdf(MCP), render = + check_ir·render_pdf(MCP, Windows 한글)")
     ap.add_argument("--prompt", default="base", help="prompts/{이름}.md (llm_only = 쪽 정보 JSON 없던 때)")
     ap.add_argument("--dpi", type=int, default=300, help="에이전트에 보여 줄 쪽 이미지 DPI")
     ap.add_argument("--timeout", type=int, default=1800, help="문서당 초")
