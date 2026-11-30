@@ -50,6 +50,7 @@ interface Config {
 	thinking: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 	tools: string[];
 	timeoutSec: number;
+	retries?: number;
 }
 
 const usageTotal = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
@@ -209,7 +210,10 @@ async function main() {
 		resourceLoader,
 		tools: cfg.tools,
 		sessionManager: SessionManager.create(cfg.workDir, path.join(cfg.outDir, "session")),
-		settingsManager: SettingsManager.inMemory({}),
+		// 무료 모델은 일시 한도 초과(429)가 잦아 기본(3번, 2초부터)보다 끈기 있게 재시도: 8번, 10초부터 두 배, 한 번에 최대 2분
+		settingsManager: SettingsManager.inMemory({
+			retry: { enabled: true, maxRetries: cfg.retries ?? 8, baseDelayMs: 10000, maxAgentDelayMs: 120000 },
+		}),
 	});
 	await session.bindExtensions({});
 

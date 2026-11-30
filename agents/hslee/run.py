@@ -5,7 +5,7 @@ trajectory.html에 [pipeline:*] 기록으로 함께 남는다. 고정 단계의 
 에이전트는 저장소 밖 작업 폴더 안에서 read/write/edit만 쓸 수 있다 (bash 없음, 확장·스킬·지침 파일 없음).
 
     uv run --with-requirements agents/hslee/requirements.txt agents/hslee/run.py \\
-        --exp hslee_compare_1130 --toolset compare --provider openrouter --model nvidia/nemotron-3.5-super-vl:free [--docs resume_0]
+        --exp hslee_compare_1130 --toolset compare --provider openrouter --model google/gemma-4-31b-it:free [--docs resume_0]
     ... --exp tmp_dry --docs resume_0 --dry-run          # 작업 폴더·하네스 설정만 확인
 
 출력
@@ -81,7 +81,7 @@ def harness_config(args, doc: str, work: Path, out: Path, exp_dir: Path) -> dict
             "mcpServer": str(MCP_SERVER) if args.toolset != "files" else None,
             "systemPromptPath": str(HERE / "prompts" / f"{args.prompt}.md"),
             "provider": args.provider, "model": args.model, "thinking": args.thinking,
-            "tools": TOOLSETS[args.toolset], "timeoutSec": args.timeout}
+            "tools": TOOLSETS[args.toolset], "timeoutSec": args.timeout, "retries": args.retries}
 
 
 def save_record(work: Path, out: Path, dst: Path):
@@ -159,6 +159,7 @@ def main():
     ap.add_argument("--prompt", default="base", help="prompts/{이름}.md (llm_only = 쪽 정보 JSON 없던 때)")
     ap.add_argument("--dpi", type=int, default=300, help="에이전트에 보여 줄 쪽 이미지 DPI")
     ap.add_argument("--timeout", type=int, default=1800, help="문서당 초")
+    ap.add_argument("--retries", type=int, default=8, help="모델 호출 오류(429 등) 재시도 횟수 (10초부터 두 배, 최대 2분 간격)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -171,7 +172,7 @@ def main():
         sys.exit(f"입력 PDF 없음: {missing} (data/inputs/)")
     if not args.dry_run:
         if not (args.provider and args.model):
-            sys.exit("--provider와 --model을 지정하세요 (예: --provider openrouter --model nvidia/nemotron-3.5-super-vl:free)")
+            sys.exit("--provider와 --model을 지정하세요 (예: --provider openrouter --model google/gemma-4-31b-it:free)")
         if not shutil.which("node"):
             sys.exit("node가 없습니다 (Node 22.19 이상)")
         if not (HARNESS.parent / "node_modules" / "@earendil-works" / "pi-coding-agent").is_dir():
