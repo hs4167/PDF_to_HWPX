@@ -229,7 +229,7 @@ def build_skeleton_frame(ocr_data: dict[str, Any]) -> dict[str, Any]:
             {
                 "slot_id": f"TBL_{ti}",
                 "type": "table",
-                "placement": "fixed",
+                "placement": "flow" if n_rows >= 6 else "fixed",
                 "bbox": _bbox_from_mm(b, tb.get("page", 1)),
                 "borderStyle": "solid",
                 "colWidths": cw,

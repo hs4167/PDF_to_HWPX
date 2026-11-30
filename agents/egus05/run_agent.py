@@ -84,14 +84,15 @@ def run_single_doc(
     react_rounds: int = 0,
     react_dy_threshold: float = 3.0,
     grid_frame: bool = False,
+    no_cot: bool = False,
     hwp=None,
 ) -> dict:
     t0 = time.time()
     log_dir.mkdir(parents=True, exist_ok=True)
 
     # 1) OCR / PyMuPDF 전처리 (direct/cot 모드라도 페이지 PNG 렌더링을 위해 PyMuPDF 실행)
-    need_upstage = use_upstage and prompt_mode in {"cot_ocr", "cot_ocr_rules"}
-    eff_backend = ocr_backend if prompt_mode in {"cot_ocr", "cot_ocr_rules"} else "none"
+    need_upstage = use_upstage and prompt_mode in {"direct_ocr", "cot_ocr", "cot_ocr_rules"}
+    eff_backend = ocr_backend if prompt_mode in {"direct_ocr", "cot_ocr", "cot_ocr_rules"} else "none"
     ocr_data = run_ocr_pipeline(
         pdf_path=pdf_path,
         cache_dir=cache_dir,
@@ -101,7 +102,7 @@ def run_single_doc(
     )
     page_images = [Path(p) for p in ocr_data["pymupdf"]["page_images"]]
     llm_images = page_images
-    ocr_context = format_ocr_context_for_llm(ocr_data) if prompt_mode in {"cot_ocr", "cot_ocr_rules"} else None
+    ocr_context = format_ocr_context_for_llm(ocr_data) if prompt_mode in {"direct_ocr", "cot_ocr", "cot_ocr_rules"} else None
 
     # 2) 프롬프트 구성 (xml vs json, 선택적 2-Pass 역할 분리)
     style_summary = ocr_data["pymupdf"]["style_summary"]
@@ -135,7 +136,7 @@ def run_single_doc(
                 ocr_data=ocr_data, ocr_context=ocr_context, pass1_skeleton=pass1_skeleton
             )
         else:
-            sys_prompt, user_prompt = build_json_prompts(ocr_data=ocr_data, ocr_context=ocr_context)
+            sys_prompt, user_prompt = build_json_prompts(ocr_data=ocr_data, ocr_context=ocr_context, no_cot=no_cot)
         if grid_frame:
             llm_images = draw_grid_overlay_images(page_images, ocr_data, log_dir / f"{doc_id}_grid")
             skeleton = build_skeleton_frame(ocr_data)
@@ -411,7 +412,7 @@ def main() -> None:
     ap.add_argument(
         "--prompt",
         default="cot_ocr_rules",
-        choices=["direct", "cot", "cot_ocr", "cot_ocr_rules"],
+        choices=["direct", "direct_ocr", "cot", "cot_ocr", "cot_ocr_rules"],
         help="프롬프트 전략 (Ablation 비교용)",
     )
     ap.add_argument("--split", default="dev", choices=["dev", "test", "all"])
@@ -432,6 +433,7 @@ def main() -> None:
     )
     ap.add_argument("--two-pass", action="store_true", help="[Phase 3] Pass 1 골격 분류 → Pass 2 정밀 JSON 생성")
     ap.add_argument("--grid-frame", action="store_true", help="시각 좌표 그리드 오버레이 + 실측 JSON 골격 틀(Skeleton Frame) 제공")
+    ap.add_argument("--no-cot", action="store_true", help="B안 JSON 생성 시 프롬프트 <reasoning> CoT 생략")
     ap.add_argument(
         "--no-patch-react",
         action="store_true",
@@ -470,7 +472,7 @@ def main() -> None:
     )
 
     hwp = None
-    if args.react_rounds > 0 and not args.dry_run:
+    if (args.react_rounds > 0 or args.grid_frame) and not args.dry_run:
         eval_dir = REPO_ROOT / "eval"
         if str(eval_dir) not in sys.path:
             sys.path.insert(0, str(eval_dir))
@@ -512,6 +514,7 @@ def main() -> None:
                     react_rounds=args.react_rounds,
                     react_dy_threshold=args.react_dy_threshold,
                     grid_frame=args.grid_frame,
+                    no_cot=args.no_cot,
                     hwp=hwp,
                 )
             except Exception as ex:

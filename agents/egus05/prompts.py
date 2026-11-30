@@ -104,7 +104,7 @@ def build_prompts(
     page_count: int | None = None,
 ) -> tuple[str, str]:
     """선택한 프롬프트 모드에 따라 (system_prompt, user_prompt) 반환."""
-    if mode not in {"direct", "cot", "cot_ocr", "cot_ocr_rules"}:
+    if mode not in {"direct", "direct_ocr", "cot", "cot_ocr", "cot_ocr_rules"}:
         raise ValueError(f"지원하지 않는 prompt mode: {mode}")
 
     base_summary = summarize_base_header()
@@ -139,7 +139,7 @@ def build_prompts(
             f"```xml\n{base_header_xml}\n```"
         )
 
-    if mode in {"cot_ocr", "cot_ocr_rules"} and ocr_context:
+    if mode in {"direct_ocr", "cot_ocr", "cot_ocr_rules"} and ocr_context:
         user_parts.append(
             "## 외부 OCR (Upstage Document Parse) + PyMuPDF 정밀 추출 결과\n"
             "아래의 텍스트·글꼴·크기·좌표·표 HTML 구조는 실제 PDF에서 추출한 근거 데이터입니다. "

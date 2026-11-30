@@ -213,6 +213,7 @@ def build_pass2_content_prompt(
 def build_json_prompts(
     ocr_data: dict[str, Any],
     ocr_context: str | None,
+    no_cot: bool = False,
 ) -> tuple[str, str]:
     pm = ocr_data["pymupdf"]
     p0 = pm["pages"][0]
@@ -227,7 +228,14 @@ def build_json_prompts(
     if ocr_context:
         user_parts.append(ocr_context)
 
-    return JSON_SYSTEM_PROMPT, "\n\n".join(user_parts)
+    sys_p = JSON_SYSTEM_PROMPT
+    if no_cot:
+        sys_p = sys_p.replace(
+            "1. `<reasoning>...</reasoning>` 안에서 4단계(① 용지·여백·단 나눔 ② 공유 스타일 사전 ③ 단일 표·장식 표·차트 그림·흐름/고정 배치 ④ 수식·병합 검산)를 간결히 정리하세요.\n"
+            "2. 이어서 ```json ... ``` 블록 안에 유효한 JSON 하나만 출력하세요.",
+            "불필요한 `<reasoning>` 설명 없이 즉시 ```json ... ``` 블록 안에 유효한 JSON 하나만 출력하세요.",
+        )
+    return sys_p, "\n\n".join(user_parts)
 
 
 def _summarize_blocks_for_patch(doc: dict[str, Any]) -> str:
