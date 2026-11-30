@@ -27,7 +27,7 @@ WORK = Path(ap.parse_args().workdir).resolve()
 
 mcp = FastMCP(
     "hwpx",
-    instructions="중간 산출물 JSON(ir.json)을 HWPX로 바꿀 수 있는지 검사하는 도구",
+    instructions="중간 산출물 JSON(ir.json)을 검사하는 도구: check_ir(HWPX로 바꿀 수 있는지), compare_pdf(입력 PDF와 내용·크기 비교)",
 )
 
 
@@ -48,6 +48,17 @@ def check_ir(path: str = "ir.json") -> str:
     more = f"\n… 외 {len(errs) - MAX_ERRORS}개" if len(errs) > MAX_ERRORS else ""
     return (f"오류 {len(errs)}개. ir.json 전체를 다시 쓰지 말고, 알려 준 줄 근처만 read로 보고 edit로 그 부분만 고친 뒤 "
             f"다시 check_ir:\n" + "\n".join(f"- {e}" for e in shown) + more)
+
+
+@mcp.tool
+def compare_pdf(path: str = "ir.json") -> str:
+    """작업 폴더의 ir.json을 입력 PDF에서 읽은 값(page_k.json)과 직접 비교한다 (렌더링 없음, 정답 사용 안 함).
+    빠진 글자·남는 글자(ir.json 줄 번호), charStyle의 글자 크기·색이 PDF와 다른 것, PDF 영문 글꼴 이름을 그대로 쓴 것,
+    수식 개수·크기 누락, 쪽 크기·여백, 그림·선 개수와 선 위치를 알려 준다. 줄 나눔·쪽 넘침은 알 수 없다.
+    check_ir가 통과한 뒤 부르고, 알려 준 곳을 edit로 고친다."""
+    if Path(path).name != "ir.json":
+        return f"compare_pdf는 작업 폴더의 ir.json만 비교합니다 (받은 path: {Path(path).name})."
+    return pipeline.format_compare(pipeline.compare_pdf(WORK))
 
 
 if __name__ == "__main__":

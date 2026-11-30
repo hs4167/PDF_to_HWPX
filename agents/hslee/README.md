@@ -43,7 +43,7 @@ $R --exp hslee_base_1128 --provider openrouter --model anthropic/claude-sonnet-5
 |---|---|---|
 | `--provider`, `--model` | (필수) | pi의 provider와 모델 id |
 | `--thinking` | `medium` | off · minimal · low · medium · high · xhigh · max |
-| `--toolset` | `check` | 모델이 쓰는 도구. `files` = read·write·edit, `check` = + `check_ir`(MCP) |
+| `--toolset` | `check` | 모델이 쓰는 도구. `files` = read·write·edit, `check` = + `check_ir`, `compare` = + `check_ir`·`compare_pdf` (MCP) |
 | `--prompt` | `base` | `prompts/{이름}.md` |
 | `--dpi` | 300 | 에이전트에 보여 줄 쪽 이미지 DPI |
 | `--timeout` | 1800 | LLM 실행 제한(초). 넘으면 세션을 중단하고 (`stopReason: timeout`) 변환은 그대로 진행 |
@@ -100,6 +100,7 @@ $R --exp hslee_base_1128 --provider openrouter --model anthropic/claude-sonnet-5
 | 도구 (pi 이름) | 하는 일 |
 |---|---|
 | `check_ir` (`mcp__hwpx__check_ir`) | 작업 폴더의 `ir.json`을 **최종 변환과 같은 코드**(그림 crop 잘라내기 → 스키마·스타일 참조 검사 → HWPX 만들기)로 임시 폴더에서 변환해 보고, 통과 또는 `줄 번호 · JSON 안 경로: 이유` 오류 목록(최대 50개)을 돌려줌. JSON 문법 오류는 그 줄 앞뒤도 보여 줌. 작업 폴더는 바꾸지 않음 |
+| `compare_pdf` (`mcp__hwpx__compare_pdf`) | 렌더링 없이 `ir.json`을 입력 PDF(`page_k.json`)와 직접 비교 (정답 안 씀): 빠진·남는 글자(ir.json 줄 번호, 순서만 다른 것·쪽 번호 같은 짧은 번호·수식 글자는 뺌), charStyle 글자 크기·색이 PDF와 다른 것(3글자 이상), PDF 영문 글꼴 이름(`HCRBatang` 등)을 그대로 쓴 것, 수식 개수·크기 누락, 쪽 크기·여백, 그림·선 개수와 선 위치. 줄 나눔·쪽 넘침은 모름 |
 
 - 하네스가 `createMcpExtension`(전역·프로젝트 `mcp.json`은 읽지 않음)과 `registerMcpServer("hwpx", { exposure: "direct" })`로 붙임
 - 서버는 pi 가드 밖에서 돌므로 서버 코드가 지킴: 작업 폴더는 시작할 때 고정, 모델이 준 경로는 열지 않음(`path` 인자는 받되 무시하고 이름만 확인), 돌려주는 내용에 임시·저장소 경로를 넣지 않음

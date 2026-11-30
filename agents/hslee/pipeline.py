@@ -15,6 +15,7 @@ import re
 import shutil
 import sys
 import traceback
+from collections import Counter
 from pathlib import Path
 
 import pymupdf as fitz
@@ -33,14 +34,16 @@ MM = 72 / 25.4
 CROP_DPI = 300
 
 
-def user_prompt(n_pages: int, page_info: str, check_tool: bool = False) -> str:
+def user_prompt(n_pages: int, page_info: str, check_tool: bool = False, compare_tool: bool = False) -> str:
     pages = ", ".join(f"page_{i}.png" for i in range(1, n_pages + 1))
     jsons = ", ".join(f"page_{i}.json" for i in range(1, n_pages + 1))
     return (f"이 폴더의 쪽 이미지({pages})와 PDF에서 읽은 쪽 정보({jsons})를 read 도구로 모두 보고, "
             f"schema.json(JSON 스키마)과 example.json을 참고해 원본과 같은 모양의 문서를 ir.json으로 작성하라. "
             f"쪽 크기: {page_info}. "
             + ("ir.json을 쓴 뒤 check_ir 도구로 검사하고, 오류가 없을 때까지 고쳐 다시 검사하라. 통과해야 끝낸다."
-               if check_tool else "끝나면 ir.json이 schema.json에 맞는지 다시 읽어 확인하라."))
+               if check_tool else "끝나면 ir.json이 schema.json에 맞는지 다시 읽어 확인하라.")
+            + (" check_ir가 통과하면 compare_pdf로 입력 PDF와 비교해 알려 준 차이를 고치고, 고친 뒤 check_ir를 다시 통과시켜라."
+               if compare_tool else ""))
 
 
 # ------------------------------------------------------------------ PDF에서 그대로 읽은 쪽 정보 (page_k.json)
@@ -138,7 +141,7 @@ def page_info_json(page, number: int) -> dict:
     }
 
 
-def prepare(input_pdf: Path, work: Path, dpi: int, check_tool: bool = False) -> dict:
+def prepare(input_pdf: Path, work: Path, dpi: int, check_tool: bool = False, compare_tool: bool = False) -> dict:
     """작업 폴더에 입력 PDF·쪽 PNG·스키마만 둔다"""
     if work.exists():
         shutil.rmtree(work)
@@ -162,7 +165,7 @@ def prepare(input_pdf: Path, work: Path, dpi: int, check_tool: bool = False) -> 
     w, h = round(r.width / MM, 1), round(r.height / MM, 1)
     page_info = f"{w} × {h} mm, {n}쪽"
     return {"ok": True, "input": input_pdf.name, "pages": n, "page_mm": [w, h], "dpi": dpi, "page_json": counts,
-            "files": sorted(p.name for p in work.iterdir()), "user_prompt": user_prompt(n, page_info, check_tool)}
+            "files": sorted(p.name for p in work.iterdir()), "user_prompt": user_prompt(n, page_info, check_tool, compare_tool)}
 
 
 def resolve_crops(ir_path: Path, pdf_path: Path, dpi: int = CROP_DPI) -> int:
@@ -299,6 +302,311 @@ def check(work: Path) -> dict:
     return {"ok": not errs, "crops": crops, "errors": _with_lines(errs, text)}
 
 
+# ------------------------------------------------------------------ compare_pdf: ir.json ↔ 입력 PDF (렌더링 없이)
+# 정답을 쓰지 않고 작업 폴더의 page_k.json(입력 PDF에서 그대로 읽은 값)과 ir.json을 비교한다. MCP 도구 compare_pdf가 씀.
+# 렌더링을 하지 않으므로 줄 나눔·쪽 넘침은 모르고, 글자·크기·색·개수·고정 좌표처럼 JSON에 직접 적힌 값만 본다.
+
+# PDF에 찍히는 영문 글꼴 이름 → 한글이 아는 글꼴 이름 (한글이 설치되지 않은 글꼴을 대체해 그린 이름일 수 있음)
+PDF_FONT_KO = {
+    "hcrbatang": "함초롬바탕", "hcrdotum": "함초롬돋움", "h2hdrm": "HY헤드라인M", "h2gtrm": "HY견고딕",
+    "h2mjrm": "HY견명조", "haansoftbatang": "한컴바탕", "haansoftdotum": "한컴돋움",
+    "hansantteutdotumregular": "한컴 산뜻돋움", "hansantteutdotumbold": "한컴 산뜻돋움",
+    "malgungothic": "맑은 고딕", "malgungothicbold": "맑은 고딕", "batang": "바탕", "dotum": "돋움",
+    "gulim": "굴림", "gungsuh": "궁서", "hywulm": "HY울릉도M", "timesnewromanpsmt": "Times New Roman",
+    "timesnewromanps-boldmt": "Times New Roman", "bookantiqua": "Book Antiqua", "calibri": "Calibri",
+    "calibri-bold": "Calibri", "arialmt": "Arial",
+}
+PUA = re.compile(r"[-]")
+
+
+def _font_key(name: str) -> str:
+    return re.sub(r"[\s_]", "", (name or "")).lower()
+
+
+def _ir_chars(doc: dict):
+    """ir.json의 글자(공백 제외)를 문서 순서로: (글자, charStyle, JSON 경로)"""
+    out = []
+
+    def paras(ps, path):
+        for i, p in enumerate(ps):
+            for j, it in enumerate(p.get("items", [])):
+                ip = f"{path}/{i}/items/{j}"
+                if "text" in it:
+                    out.extend((c, it.get("charStyle"), ip) for c in it["text"] if not c.isspace())
+                for key in ("table", "image", "textbox", "shape"):
+                    o = it.get(key)
+                    if not isinstance(o, dict):
+                        continue
+                    if key == "table":
+                        for r, row in enumerate(o.get("rows", [])):
+                            for c, cell in enumerate(row.get("cells", [])):
+                                paras(cell.get("paragraphs", []), f"{ip}/table/rows/{r}/cells/{c}/paragraphs")
+                    if key == "textbox":
+                        paras(o.get("paragraphs", []), f"{ip}/textbox/paragraphs")
+                    if o.get("caption"):
+                        paras(o["caption"].get("paragraphs", []), f"{ip}/{key}/caption/paragraphs")
+                if "note" in it:
+                    paras(it.get("paragraphs", []), f"{ip}/paragraphs")
+    for k in ("headers", "footers"):
+        for i, h in enumerate(doc.get(k, [])):
+            paras(h.get("paragraphs", []), f"{k}/{i}/paragraphs")
+    for s, sec in enumerate(doc.get("sections", [])):
+        paras(sec.get("paragraphs", []), f"sections/{s}/paragraphs")
+    return out
+
+
+def _segments(idx: list, gap=1):
+    """연속된 번호 묶음"""
+    segs, cur = [], []
+    for i in idx:
+        if cur and i - cur[-1] > gap:
+            segs.append(cur)
+            cur = []
+        cur.append(i)
+    return segs + ([cur] if cur else [])
+
+
+def compare_pdf(work: Path) -> dict:
+    import difflib
+    ir_path = work / "ir.json"
+    if not ir_path.is_file():
+        return {"ok": False, "error": "ir.json 없음: 먼저 ir.json을 쓰세요"}
+    text = ir_path.read_text(encoding="utf-8")
+    try:
+        doc = json.loads(text)
+    except json.JSONDecodeError as e:
+        return {"ok": False, "error": f"ir.json JSON 문법 오류 {e.lineno}번째 줄 (check_ir로 먼저 고치세요)"}
+    try:
+        lines_of = json_lines(text)
+    except Exception:
+        lines_of = {}
+
+    def line_of(path):
+        p = path
+        while p and p not in lines_of:
+            p = p.rsplit("/", 1)[0] if "/" in p else ""
+        return lines_of.get(p)
+
+    pages = [json.loads(f.read_text(encoding="utf-8"))
+             for f in sorted(work.glob("page_*.json"), key=lambda f: int(re.findall(r"\d+", f.stem)[0]))]
+    chars = {c.get("id"): c for c in (doc.get("styles", {}).get("char") or []) if isinstance(c, dict)}
+    report = {"ok": True}
+
+    # 1. 글자: PDF 글자(공백·수식 글자 제외)와 JSON 글자를 순서대로 맞댐
+    pdf = []                                         # (글자, 쪽, span)
+    eq_spans = 0
+    for pg in pages:
+        for ln in pg.get("lines", []):
+            spans = ln.get("spans", [])
+            # 수식: HyhwpEQ 글자 조각과 그에 바로 붙은 조각(lim·sin·→ 등 일반 글꼴로 그려지는 수식 글자)은 글자 비교에서 뺌
+            eq = [sp.get("font") == "HyhwpEQ" for sp in spans]
+            for _ in range(len(spans)):
+                grown = False
+                for i in range(len(spans)):
+                    if eq[i]:
+                        continue
+                    for j in (i - 1, i + 1):
+                        if 0 <= j < len(spans) and eq[j]:
+                            gap = max(spans[i]["bbox"][0] - spans[j]["bbox"][2], spans[j]["bbox"][0] - spans[i]["bbox"][2])
+                            if gap < 1.0 and len(spans[i]["text"].strip()) <= 6:
+                                eq[i] = grown = True
+                                break
+                if not grown:
+                    break
+            for sp, is_eq in zip(spans, eq):
+                if is_eq:
+                    eq_spans += 1
+                    continue
+                for c in sp.get("text", ""):
+                    if not c.isspace() and not PUA.match(c):
+                        pdf.append((c, pg["page"], sp))
+    irc = _ir_chars(doc)
+    a, b = "".join(c for c, *_ in pdf), "".join(c for c, *_ in irc)
+    sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    matched_a, matched_b, pairs = set(), set(), []
+    for blk in sm.get_matching_blocks():
+        for k in range(blk.size):
+            matched_a.add(blk.a + k)
+            matched_b.add(blk.b + k)
+            pairs.append((blk.a + k, blk.b + k))
+    miss = [s for s in _segments([i for i in range(len(a)) if i not in matched_a])]
+    extra = [s for s in _segments([i for i in range(len(b)) if i not in matched_b])]
+    rest_b = "".join(b[i] for i in range(len(b)) if i not in matched_b)
+    rest_a = "".join(a[i] for i in range(len(a)) if i not in matched_a)
+    def elsewhere(seg, rest):
+        """순서만 다른가: 덩어리의 3글자 조각 대부분이 상대편의 남은 글자에 있음 (각주·머리말·표 순서 등)"""
+        if len(seg) < 3:
+            return seg in rest
+        grams = [seg[i:i + 3] for i in range(len(seg) - 2)]
+        return sum(g in rest for g in grams) >= 0.6 * len(grams)
+
+    number = re.compile(r"^[\d\-–()\[\].,·]{1,6}$")       # 쪽 번호·자동 번호처럼 PDF에만 있는 짧은 번호
+    missing, moved, extras, numbers = [], 0, [], 0
+    for s in miss:
+        seg = "".join(a[i] for i in s)
+        if number.match(seg):
+            numbers += len(seg)
+            continue
+        if elsewhere(seg, rest_b):
+            moved += len(seg)
+            continue
+        sp = pdf[s[0]][2]
+        missing.append({"text": seg[:60], "chars": len(seg), "page": pdf[s[0]][1], "y_mm": sp["bbox"][1], "x_mm": sp["bbox"][0]})
+    for s in extra:
+        seg = "".join(b[i] for i in s)
+        if number.match(seg) or elsewhere(seg, rest_a):
+            continue
+        path = irc[s[0]][2]
+        extras.append({"text": seg[:60], "chars": len(seg), "path": path, "line": line_of(path)})
+    missing.sort(key=lambda m: -m["chars"])
+    extras.sort(key=lambda m: -m["chars"])
+    report["text"] = {"pdf_chars": len(a), "json_chars": len(b), "matched": len(pairs),
+                      "coverage": round((len(pairs) + moved + numbers) / max(1, len(a)), 4), "order_only": moved,
+                      "numbers_only": numbers, "equation_spans_skipped": eq_spans,
+                      "missing": missing[:15], "missing_chars": sum(m["chars"] for m in missing),
+                      "extra": extras[:15], "extra_chars": sum(m["chars"] for m in extras)}
+
+    # 2. 글자 크기·색: 맞대어진 글자마다 JSON charStyle 값과 PDF span 값 비교 (charStyle별로 모음)
+    by_style = {}
+    for ia, ib in pairs:
+        sp, (_, sid, path) = pdf[ia][2], irc[ib]
+        st = by_style.setdefault(sid, {"n": 0, "size": Counter(), "color": Counter(), "path": path})
+        st["n"] += 1
+        st["size"][round(sp["size"], 1)] += 1
+        st["color"][(sp.get("color") or "#000000").upper()] += 1
+    style_issues = []
+    for sid, st in by_style.items():
+        cs = chars.get(sid) or {}
+        size, n = cs.get("size"), st["n"]
+        top_size, k = st["size"].most_common(1)[0]
+        if n < 3:                                    # 글자 몇 개짜리는 판단하지 않음 (소음)
+            continue
+        if size is not None and abs(top_size - size) > 0.15 and k >= 0.6 * n:
+            style_issues.append({"charStyle": sid, "what": "size", "json": size, "pdf": top_size, "chars": k, "of": n,
+                                 "line": line_of(f"styles/char/{list(chars).index(sid)}") if sid in chars else None})
+        top_col, k = st["color"].most_common(1)[0]
+        if top_col != (cs.get("color") or "#000000").upper() and k >= 0.6 * n:
+            style_issues.append({"charStyle": sid, "what": "color", "json": cs.get("color", "#000000"), "pdf": top_col,
+                                 "chars": k, "of": n})
+    style_issues.sort(key=lambda s: -s["chars"])
+    report["styles"] = style_issues[:15]
+
+    # 3. 글꼴 이름: PDF 영문 이름을 그대로 쓰면 한글이 모르는 글꼴로 보고 다른 글꼴로 바꿔 그릴 수 있음
+    font_issues = []
+    for c in chars.values():
+        for lang, name in [("font", c.get("font"))] + [(f"fonts.{k}", v) for k, v in (c.get("fonts") or {}).items()]:
+            ko = PDF_FONT_KO.get(_font_key(name))
+            if ko and ko != name:
+                font_issues.append({"charStyle": c.get("id"), "field": lang, "json": name, "suggest": ko})
+    report["fonts"] = font_issues[:15]
+
+    # 4. 수식: 개수와 크기 누락
+    eqs = []
+
+    def walk(o):
+        if isinstance(o, dict):
+            if "equation" in o and isinstance(o.get("equation"), str):
+                eqs.append(o)
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(doc)
+    pdf_eq = 0                                       # PDF 수식: HyhwpEQ 글자 조각이 붙어 있는 덩어리 수 (대략)
+    for pg in pages:
+        for ln in pg.get("lines", []):
+            prev = None
+            for sp in ln.get("spans", []):
+                is_eq = sp.get("font") == "HyhwpEQ"
+                if is_eq and not (prev and prev.get("font") == "HyhwpEQ" and sp["bbox"][0] - prev["bbox"][2] < 1.5):
+                    pdf_eq += 1
+                prev = sp
+    report["equations"] = {"json": len(eqs), "pdf_approx": pdf_eq,
+                           "no_size": sum(1 for e in eqs if not e.get("width") or not e.get("height"))}
+
+    # 5. 여백: PDF 글자가 차지하는 가로 범위가 JSON 쪽 여백 안에 드는가
+    pg_info = doc.get("page") or {}
+    mg = pg_info.get("margin") or {}
+    xs = [sp["bbox"] for pg in pages for ln in pg.get("lines", []) for sp in ln.get("spans", []) if sp.get("text", "").strip()]
+    margin = {}
+    if xs and mg and pg_info.get("width"):
+        left, right = min(b[0] for b in xs), max(b[2] for b in xs)
+        if left < mg.get("left", 0) - 1:
+            margin["left"] = {"json_margin": mg.get("left"), "pdf_text_starts_x": round(left, 1)}
+        if right > pg_info["width"] - mg.get("right", 0) + 1:
+            margin["right"] = {"json_margin": mg.get("right"), "pdf_text_ends_x": round(right, 1),
+                               "body_right_edge": round(pg_info["width"] - mg.get("right", 0), 1)}
+        if pages and abs(pages[0]["size_mm"][0] - pg_info["width"]) > 1 or pages and abs(pages[0]["size_mm"][1] - pg_info.get("height", 0)) > 1:
+            margin["page_size"] = {"json": [pg_info["width"], pg_info.get("height")], "pdf": pages[0]["size_mm"]}
+    report["margin"] = margin
+
+    # 6. 그림·선: 개수와 고정 위치
+    imgs, lines_ = [], []
+
+    def walk2(o, path=""):
+        if isinstance(o, dict):
+            if "image" in o and isinstance(o["image"], dict):
+                imgs.append((o["image"], path))
+            if "shape" in o and isinstance(o["shape"], dict) and o["shape"].get("kind") == "line":
+                lines_.append((o["shape"], path))
+            for k, v in o.items():
+                walk2(v, f"{path}/{k}" if path else k)
+        elif isinstance(o, list):
+            for i, v in enumerate(o):
+                walk2(v, f"{path}/{i}")
+    walk2(doc)
+    pdf_imgs = [(pg["page"], im["bbox"]) for pg in pages for im in pg.get("images", [])]
+    pdf_segs = [(pg["page"], s[1:5]) for pg in pages for d in pg.get("drawings", []) if d.get("stroke")
+                for s in d.get("segments", []) if s[0] == "line"]
+    obj = {"images": {"json": len(imgs), "pdf": len(pdf_imgs)}, "lines": {"json": len(lines_), "pdf_line_segments": len(pdf_segs)},
+           "far_lines": []}
+    for sh, path in lines_:
+        if not sh.get("start") or not sh.get("end"):
+            continue
+        (x1, y1), (x2, y2) = sh["start"], sh["end"]
+        best = min((max(abs(x1 - s[0]) + abs(y1 - s[1]), abs(x2 - s[2]) + abs(y2 - s[3])) for _, s in pdf_segs), default=None)
+        best2 = min((max(abs(x1 - s[2]) + abs(y1 - s[3]), abs(x2 - s[0]) + abs(y2 - s[1])) for _, s in pdf_segs), default=None)
+        d = min(v for v in (best, best2) if v is not None) if pdf_segs else None
+        if d is not None and d > 3:
+            obj["far_lines"].append({"path": path, "line": line_of(path), "start": sh["start"], "end": sh["end"], "nearest_pdf_mm": round(d, 1)})
+    obj["far_lines"] = obj["far_lines"][:10]
+    report["objects"] = obj
+    return report
+
+
+def format_compare(r: dict) -> str:
+    """compare_pdf 결과를 모델이 읽기 좋은 글로"""
+    if not r.get("ok"):
+        return r.get("error", "비교 실패")
+    t = r["text"]
+    L = [f"[글자] 입력 PDF 글자 {t['pdf_chars']}개 중 {t['matched']}개가 ir.json과 맞음 ({t['coverage']:.1%}), "
+         f"빠진 글자 {t['missing_chars']}개, 남는 글자 {t['extra_chars']}개, 순서만 다른 글자 {t['order_only']}개"]
+    for m in t["missing"][:8]:
+        L.append(f"  - 빠짐: {m['page']}쪽 y={m['y_mm']:.0f}mm 근처 \"{m['text']}\"")
+    for m in t["extra"][:8]:
+        L.append(f"  - 남음(PDF에 없음): ir.json {m['line']}번째 줄 ({m['path']}) \"{m['text']}\"")
+    if r["styles"]:
+        L.append("[글자 크기·색] charStyle 값이 입력 PDF와 다름")
+        for s in r["styles"][:10]:
+            L.append(f"  - {s['charStyle']}: {s['what']} JSON {s['json']} → PDF {s['pdf']} (맞대어진 글자 {s['chars']}/{s['of']}개)")
+    if r["fonts"]:
+        L.append("[글꼴 이름] PDF에 찍힌 영문 이름을 그대로 쓰면 한글이 모르는 글꼴로 보고 바꿔 그릴 수 있음 → 한글 이름 권장")
+        for f in r["fonts"][:10]:
+            L.append(f"  - {f['charStyle']} {f['field']}: \"{f['json']}\" → \"{f['suggest']}\"")
+    e = r["equations"]
+    if e["json"] or e["pdf_approx"]:
+        L.append(f"[수식] ir.json {e['json']}개, 입력 PDF 수식 덩어리 약 {e['pdf_approx']}개, 크기(width·height) 없는 수식 {e['no_size']}개")
+    if r["margin"]:
+        L.append(f"[쪽·여백] {json.dumps(r['margin'], ensure_ascii=False)}")
+    o = r["objects"]
+    L.append(f"[개체] 그림 ir.json {o['images']['json']}개 / PDF {o['images']['pdf']}개, 선 ir.json {o['lines']['json']}개 / PDF 선분 {o['lines']['pdf_line_segments']}개")
+    for f in o["far_lines"][:6]:
+        L.append(f"  - 선 위치: ir.json {f['line']}번째 줄 start={f['start']} end={f['end']}, 가장 가까운 PDF 선과 {f['nearest_pdf_mm']}mm 차이")
+    L.append("(렌더링 없이 ir.json 값과 입력 PDF 값을 직접 비교한 결과. 줄 나눔·쪽 넘침은 알 수 없음)")
+    return "\n".join(L)
+
+
 def main():
     ap = argparse.ArgumentParser(description="고정 단계 (하네스가 부름)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -307,17 +615,22 @@ def main():
     p.add_argument("--work", required=True)
     p.add_argument("--dpi", type=int, default=300)
     p.add_argument("--check-tool", action="store_true", help="사용자 메시지에 check_ir 도구 사용을 넣음")
+    p.add_argument("--compare-tool", action="store_true", help="사용자 메시지에 compare_pdf 도구 사용을 넣음")
     c = sub.add_parser("convert")
     c.add_argument("--work", required=True)
     c.add_argument("--pred", required=True)
     k = sub.add_parser("check")
     k.add_argument("--work", required=True)
+    cp = sub.add_parser("compare")
+    cp.add_argument("--work", required=True)
     a = ap.parse_args()
     try:
         if a.cmd == "prepare":
-            out = prepare(Path(a.input), Path(a.work), a.dpi, a.check_tool)
+            out = prepare(Path(a.input), Path(a.work), a.dpi, a.check_tool, a.compare_tool)
         elif a.cmd == "check":
             out = check(Path(a.work))
+        elif a.cmd == "compare":
+            out = compare_pdf(Path(a.work))
         else:
             out = convert(Path(a.work), Path(a.pred))
     except Exception as e:
