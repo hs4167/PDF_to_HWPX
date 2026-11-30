@@ -35,8 +35,8 @@ PI_CODING_AGENT_DIR=agents/hslee/pi pi --list-models sonnet
 ```bash
 R="uv run --with-requirements agents/hslee/requirements.txt agents/hslee/run.py"
 $R --exp tmp_dry --docs resume_0 --dry-run                                          # 작업 폴더·하네스 설정만 확인
-$R --exp hslee_base_1128 --provider openrouter --model anthropic/claude-sonnet-5.5 --docs resume_0   # 한 문서
-$R --exp hslee_base_1128 --provider openrouter --model anthropic/claude-sonnet-5.5                   # dev 10개
+$R --exp hslee_compare_1130 --toolset compare --provider openrouter --model nvidia/nemotron-3.5-super-vl:free --docs resume_0   # 한 문서 (무료 모델)
+$R --exp hslee_compare_1130 --toolset compare --provider openrouter --model nvidia/nemotron-3.5-super-vl:free             # dev 10개 (무료 모델, 문서당 약 13분)
 ```
 
 | 옵션 | 기본값 | 내용 |
