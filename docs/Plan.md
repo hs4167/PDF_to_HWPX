@@ -619,4 +619,5 @@ TEDS = 1 - \frac{\text{TreeEditDistance}(\text{예측 표},\ \text{정답 표})}
   - 에이전트: 작업 폴더 스키마·예시를 v0.3으로, `page_k.json` 선에 `cap` 추가, 프롬프트에 v0.3 항목을 쪽 정보로 채우는 법
   - 왕복 검증은 여기서 멈춤: 스키마로 표현할 수 있는 정보에 한계가 있음을 확인 (v0.3 후에도 M5 평균 0.19, 위치 근사·평가 코드가 다각형·묶음 개체를 다루지 않음)
   - 정답 없이 얻는 피드백: 1단계로 렌더링 없는 `compare_pdf` (ir.json ↔ 입력 PDF 값 직접 비교, MCP 도구, `--toolset compare`). 2단계로 Windows 한글 렌더링을 WSL에서 불러 입력 PDF와 비교하는 도구 (예정). LibreOffice·자체 렌더러는 한글과 배치가 달라 잘못된 신호 위험이 있어 보류
+  - 정답 없는 피드백 2단계: `render_pdf` (MCP, `--toolset render`). WSL에서 Windows conda 파이썬을 불러 평가와 같은 한글 렌더링(`eval/render.py` 사본)으로 PDF를 만들고 입력 PDF와 글자 위치·쪽 수를 비교, 겹쳐 그린 그림을 모델이 봄. `compare_pdf`와 따로 두어 비교 실험. 개발은 실험 중인 폴더와 분리한 worktree(`~/PDF_to_HWPX_render`, 브랜치 `hslee/render`)에서
 

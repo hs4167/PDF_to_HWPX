@@ -129,7 +129,8 @@ async function main() {
 	// 1. 준비 (세션보다 먼저: 가드가 작업 폴더를 기준으로 삼으므로)
 	console.log("  [pipeline] prepare");
 	const prep = runPipeline(cfg, "prepare", ["--input", cfg.inputPdf, "--work", cfg.workDir, "--dpi", String(cfg.dpi),
-		...(cfg.mcpServer ? ["--check-tool"] : []), ...(cfg.tools.includes("mcp__hwpx__compare_pdf") ? ["--compare-tool"] : [])]);
+		...(cfg.mcpServer ? ["--check-tool"] : []), ...(cfg.tools.includes("mcp__hwpx__compare_pdf") ? ["--compare-tool"] : []),
+		...(cfg.tools.includes("mcp__hwpx__render_pdf") ? ["--render-tool"] : [])]);
 	result.prepare = { ...prep, user_prompt: undefined };
 	if (!prep.ok) {
 		finish({ error: `준비 실패: ${prep.error}` });

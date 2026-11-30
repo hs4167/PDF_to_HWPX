@@ -61,5 +61,25 @@ def compare_pdf(path: str = "ir.json") -> str:
     return pipeline.format_compare(pipeline.compare_pdf(WORK))
 
 
+MAX_RENDER = 8                 # 한글 렌더링은 무거우므로 문서(서버 프로세스)마다 횟수 제한
+_renders = 0
+
+
+@mcp.tool
+def render_pdf(path: str = "ir.json") -> str:
+    """작업 폴더의 ir.json을 HWPX로 바꿔 한글(평가와 같은 렌더링)로 PDF를 만들고 입력 PDF와 비교한다 (정답 사용 안 함).
+    쪽 수, 글자 위치 차이(어긋나기 시작하는 줄과 mm), 겹쳐 그린 그림 render_diff_k.png(빨강 = 입력에만, 파랑 = 렌더링에만)를
+    알려 준다. check_ir가 통과한 뒤 부르고, 그림은 read로 본다. 문서마다 최대 8번."""
+    global _renders
+    if Path(path).name != "ir.json":
+        return f"render_pdf는 작업 폴더의 ir.json만 렌더링합니다 (받은 path: {Path(path).name})."
+    if _renders >= MAX_RENDER:
+        return f"render_pdf는 문서마다 {MAX_RENDER}번까지만 쓸 수 있습니다. 지금 결과로 마무리하세요."
+    _renders += 1
+    import render
+    r = render.format_render(render.render_pdf(WORK))
+    return f"(render_pdf {_renders}/{MAX_RENDER}번째)\n" + r
+
+
 if __name__ == "__main__":
     mcp.run(show_banner=False)
