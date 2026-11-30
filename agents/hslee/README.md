@@ -58,7 +58,7 @@ $R --exp hslee_compare_1130 --toolset compare --provider openrouter --model goog
 |---|---|
 | `run.py` | 실험 러너 (문서 목록, 하네스 설정·호출, 기록 정리, `agent_log.json`) |
 | `harness/agent.ts` | 문서 하나를 준비 → LLM → 변환까지 고정 순서로 실행하고 세션에 기록. 설정은 `config.json` 하나로 받음 |
-| `render.py`, `render_win.py` | `render_pdf` 구현: WSL에서 Windows conda 파이썬(`pdf_to_hwpx`, 경로는 `PDF2HWPX_WIN_PYTHON`으로 바꿀 수 있음)을 불러 Windows 임시 폴더에서 한글 → PDF, 비교·겹쳐 그리기 |
+| `render.py`, `render_daemon.py` | `render_pdf` 구현: WSL에서 Windows conda 파이썬(`pdf_to_hwpx`, 경로는 `PDF2HWPX_WIN_PYTHON`)으로 렌더링 담당 프로세스를 띄움. 담당 프로세스가 한글을 **한 번만** 숨김 상태로 켜 두고 요청을 차례로 PDF로 만듦 (렌더링마다 켜면 창이 포커스를 가져가 전체 화면 프로그램이 내려감). 30분(`PDF2HWPX_RENDER_IDLE`, 초) 동안 요청이 없으면 한글을 닫고 종료. 다른 한글 창은 건드리지 않음. 수동 종료: `python agents/hslee/render.py --stop` |
 | `mcp/server.py` | 모델용 도구 MCP 서버 (FastMCP, stdio). 하네스가 문서마다 띄움. 도구 `check_ir` |
 | `pipeline.py` | 고정 단계의 Python 코드: `prepare`(작업 폴더·쪽 이미지·쪽 정보 JSON·사용자 메시지), `convert`(그림 잘라내기·ir2hwpx), `check`(임시 폴더에서 변환해 보기, check_ir가 씀). 결과는 JSON 한 줄 |
 | `harness/package.json`, `package-lock.json` | pi SDK 버전 고정 (`node_modules/`는 커밋 안 함) |
@@ -102,7 +102,7 @@ $R --exp hslee_compare_1130 --toolset compare --provider openrouter --model goog
 |---|---|
 | `check_ir` (`mcp__hwpx__check_ir`) | 작업 폴더의 `ir.json`을 **최종 변환과 같은 코드**(그림 crop 잘라내기 → 스키마·스타일 참조 검사 → HWPX 만들기)로 임시 폴더에서 변환해 보고, 통과 또는 `줄 번호 · JSON 안 경로: 이유` 오류 목록(최대 50개)을 돌려줌. JSON 문법 오류는 그 줄 앞뒤도 보여 줌. 작업 폴더는 바꾸지 않음 |
 | `compare_pdf` (`mcp__hwpx__compare_pdf`) | 렌더링 없이 `ir.json`을 입력 PDF(`page_k.json`)와 직접 비교 (정답 안 씀): 빠진·남는 글자(ir.json 줄 번호, 순서만 다른 것·쪽 번호 같은 짧은 번호·수식 글자는 뺌), charStyle 글자 크기·색이 PDF와 다른 것(3글자 이상), PDF 영문 글꼴 이름(`HCRBatang` 등)을 그대로 쓴 것, 수식 개수·크기 누락, 쪽 크기·여백, 그림·선 개수와 선 위치. 줄 나눔·쪽 넘침은 모름 |
-| `render_pdf` (`mcp__hwpx__render_pdf`) | `ir.json` → HWPX → **Windows 한글**(평가와 같은 `eval/render.py` 방식)로 PDF → 입력 PDF와 비교 (정답 안 씀). 쪽 수, 글자 위치(1mm 안 비율, 어긋나기 시작하는 줄의 세로·가로 mm), 겹쳐 그린 그림 `render_diff_k.png`(빨강 = 입력에만, 파랑 = 렌더링에만). 문서마다 8번까지, 한글은 잠금 파일로 한 번에 하나. 문서당 약 3초 (`render.py`, Windows 쪽은 `render_win.py`) |
+| `render_pdf` (`mcp__hwpx__render_pdf`) | `ir.json` → HWPX → **Windows 한글**(평가와 같은 `eval/render.py` 방식)로 PDF → 입력 PDF와 비교 (정답 안 씀). 쪽 수, 글자 위치(1mm 안 비율, 어긋나기 시작하는 줄의 세로·가로 mm), 겹쳐 그린 그림 `render_diff_k.png`(빨강 = 입력에만, 파랑 = 렌더링에만). 문서마다 8번까지, 한글 하나를 켜 두고 차례로 처리, 한 번에 약 2초 (`render.py`, Windows 쪽은 `render_daemon.py`) |
 
 - 하네스가 `createMcpExtension`(전역·프로젝트 `mcp.json`은 읽지 않음)과 `registerMcpServer("hwpx", { exposure: "direct" })`로 붙임
 - 서버는 pi 가드 밖에서 돌므로 서버 코드가 지킴: 작업 폴더는 시작할 때 고정, 모델이 준 경로는 열지 않음(`path` 인자는 받되 무시하고 이름만 확인), 돌려주는 내용에 임시·저장소 경로를 넣지 않음

@@ -7,8 +7,9 @@ MCP 도구 render_pdf가 쓴다. WSL에서 Windows 쪽 conda 파이썬(pdf_to_hw
 
 흐름:
     1. 작업 폴더 ir.json → (pipeline: 그림 잘라내기 → ir2hwpx) 임시 HWPX
-    2. HWPX와 렌더링 스크립트(render_win.py, eval/render.py 사본)를 Windows 임시 폴더로 복사
-    3. Windows 파이썬으로 한글 → PDF (한 번에 하나만: 잠금 파일)
+    2. Windows 담당 프로세스(render_daemon.py, eval/render.py 사본)가 없으면 띄움. 한글을 숨김 상태로 한 번만 켜 두고 재사용
+       (렌더링마다 한글을 켜면 창이 잠깐 만들어지며 포커스를 가져가 전체 화면 프로그램이 내려감). 30분 동안 요청이 없으면 종료
+    3. HWPX를 Windows 임시 폴더의 jobs/에 요청 파일과 함께 넣고 결과를 기다림 (담당 프로세스가 차례로 처리)
     4. 렌더링 PDF와 입력 PDF 비교: 쪽 수, 글자 위치(순서대로 맞댐), 위치가 바뀌기 시작하는 줄, 겹쳐 그린 그림
        → 작업 폴더에 render_page_k.png(렌더링), render_diff_k.png(빨강 = 입력에만, 파랑 = 렌더링에만, 검정 = 겹침)
 """
@@ -33,7 +34,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import pipeline  # noqa: E402
 
-LOCK = Path("/tmp/pdf2hwpx_hangul.lock")       # 한글은 한 번에 하나만 (여러 문서를 동시에 돌려도)
+START_LOCK = Path("/tmp/pdf2hwpx_render_start.lock")   # 담당 프로세스를 하나만 띄우도록
 PT2MM = 25.4 / 72
 DIFF_DPI = 100
 
@@ -74,34 +75,91 @@ def build_hwpx(work: Path, out: Path) -> list:
             return [f"{type(e).__name__}: {e}"]
 
 
-def hangul_pdf(hwpx: Path, pdf: Path, timeout=180) -> dict:
-    """Windows 한글로 PDF. 같은 PC에서 한 번에 하나만"""
-    py = windows_python()
-    base = windows_temp()
-    job = base / uuid.uuid4().hex[:12]
-    job.mkdir(parents=True, exist_ok=True)
+IDLE_SEC = int(os.environ.get("PDF2HWPX_RENDER_IDLE", 1800))  # 요청이 없으면 이만큼(초) 뒤 담당 프로세스·한글 종료 (기본 30분)
+
+
+def _alive(base: Path, fresh=5.0):
+    """담당 프로세스가 살아 있으면 pid (표시 파일이 fresh초 안에 갱신됨)"""
+    f = base / "daemon.alive"
     try:
-        shutil.copy(HERE / "render_win.py", job / "render_win.py")
-        shutil.copy(ROOT / "eval" / "render.py", job / "render.py")       # 평가 코드와 같은 렌더링 (사본만 씀)
-        shutil.copy(hwpx, job / "pred.hwpx")
-        LOCK.touch(exist_ok=True)
-        with open(LOCK) as lk:
-            fcntl.flock(lk, fcntl.LOCK_EX)
-            p = subprocess.run([py, wslpath(job / "render_win.py"), wslpath(job / "pred.hwpx"), wslpath(job / "out.pdf")],
-                               capture_output=True, text=True, timeout=timeout, cwd=str(job))
-        line = (p.stdout or "").strip().splitlines()[-1:] or [""]
-        try:
-            res = json.loads(line[0])
-        except json.JSONDecodeError:
-            res = {"ok": False, "error": f"렌더링 스크립트 출력 없음 (exit {p.returncode}): {(p.stderr or '')[-300:]}"}
-        if res.get("ok"):
-            shutil.copy(job / "out.pdf", pdf)
-        return res
-    except subprocess.TimeoutExpired:
-        subprocess.run(["taskkill.exe", "/f", "/im", "Hwp.exe"], capture_output=True)
-        return {"ok": False, "error": f"한글 렌더링이 {timeout}초 안에 끝나지 않음 (한글을 끔)"}
+        d = json.loads(f.read_text(encoding="utf-8"))
+        return d.get("pid") if time.time() - d.get("time", 0) < fresh else None
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def ensure_daemon(base: Path, wait=90) -> None:
+    """Windows 담당 프로세스(render_daemon.py)가 없으면 띄운다. 여러 MCP 서버가 동시에 불러도 하나만"""
+    base.mkdir(parents=True, exist_ok=True)
+    START_LOCK.touch(exist_ok=True)
+    with open(START_LOCK) as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        if _alive(base):
+            return
+        bin_dir = base / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        shutil.copy(HERE / "render_daemon.py", bin_dir / "render_daemon.py")
+        shutil.copy(ROOT / "eval" / "render.py", bin_dir / "render.py")      # 평가 코드와 같은 렌더링 (사본만 씀)
+        # WSL 쪽 프로세스가 끝나도 계속 돌도록 따로 띄움 (출력은 daemon.log)
+        subprocess.Popen([windows_python(), wslpath(bin_dir / "render_daemon.py"), wslpath(base), "--idle", str(IDLE_SEC)],
+                         cwd=str(bin_dir), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        end = time.time() + wait
+        while time.time() < end:
+            if _alive(base):
+                return
+            time.sleep(0.5)
+        raise RuntimeError(f"렌더링 담당 프로세스가 {wait}초 안에 뜨지 않음 ({base / 'daemon.log'} 확인)")
+
+
+def stop_daemon(base: Path = None, wait=20) -> None:
+    """담당 프로세스에 종료를 요청해 자기가 켠 한글을 닫게 함. 응답이 없으면 그 담당 프로세스만 끔.
+    다른 한글 창(사용자 문서, 평가)은 건드리지 않는다 (Hwp.exe 전체를 끄지 않음)"""
+    base = base or windows_temp()
+    pid = _alive(base, fresh=1e9)
+    if not pid:
+        return
+    (base / "daemon.stop").write_text("stop", encoding="utf-8")
+    end = time.time() + wait
+    while time.time() < end and _alive(base):
+        time.sleep(0.5)
+    if _alive(base):
+        subprocess.run(["taskkill.exe", "/f", "/t", "/pid", str(pid)], capture_output=True)   # 담당 프로세스와 그 자식만
+    (base / "daemon.alive").unlink(missing_ok=True)
+
+
+def hangul_pdf(hwpx: Path, pdf: Path, timeout=180) -> dict:
+    """Windows 한글로 PDF. 한글은 담당 프로세스가 한 번만 켜 두고 요청을 차례로 처리 (렌더링마다 켜면 창이 포커스를 가져감)"""
+    base = windows_temp()
+    try:
+        ensure_daemon(base)
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    jobs = base / "jobs"
+    jobs.mkdir(exist_ok=True)
+    jid = uuid.uuid4().hex[:12]
+    src, out = jobs / f"{jid}.hwpx", jobs / f"{jid}.pdf"
+    req, res_f = jobs / f"{jid}.req.json", jobs / f"{jid}.res.json"
+    try:
+        shutil.copy(hwpx, src)
+        tmp = jobs / f"{jid}.req.tmp"
+        tmp.write_text(json.dumps({"hwpx": wslpath(src), "pdf": wslpath(out)}), encoding="utf-8")
+        os.replace(tmp, req)                         # 다 쓴 뒤 이름을 바꿔 넣음 (담당 프로세스가 반쯤 쓴 파일을 읽지 않게)
+        end = time.time() + timeout
+        while time.time() < end:
+            if res_f.exists():
+                res = json.loads(res_f.read_text(encoding="utf-8"))
+                if res.get("ok"):
+                    shutil.copy(out, pdf)
+                return res
+            if not _alive(base, fresh=15):          # 담당 프로세스가 죽음
+                return {"ok": False, "error": f"렌더링 담당 프로세스가 멈춤 ({base / 'daemon.log'} 확인)"}
+            time.sleep(0.3)
+        stop_daemon(base, wait=5)
+        return {"ok": False, "error": f"한글 렌더링이 {timeout}초 안에 끝나지 않음 (렌더링 담당 프로세스를 정리함)"}
     finally:
-        shutil.rmtree(job, ignore_errors=True)
+        for f in (src, out, req, res_f):
+            f.unlink(missing_ok=True)
 
 
 def chars(pdf_path: Path) -> list:
@@ -240,4 +298,8 @@ def format_render(r: dict) -> str:
 
 
 if __name__ == "__main__":
-    print(format_render(render_pdf(Path(sys.argv[1]))))
+    if sys.argv[1:] == ["--stop"]:
+        stop_daemon()
+        print("담당 프로세스와 한글을 껐음")
+    else:
+        print(format_render(render_pdf(Path(sys.argv[1]))))

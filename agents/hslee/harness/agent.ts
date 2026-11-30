@@ -237,6 +237,15 @@ async function main() {
 			last = { stopReason: m.stopReason, errorMessage: m.errorMessage, model: m.responseModel ?? m.model };
 			summary.write(JSON.stringify({ type: "message_end", turn: turns, model: m.model, usage: u,
 				stopReason: m.stopReason, errorMessage: m.errorMessage, timestamp: m.timestamp }) + "\n");
+		} else if (ev.type === "auto_retry_start") {
+			// 모델 호출 오류(429 한도 초과 등) 재시도: 기다리는 동안 멈춘 것처럼 보이지 않게 화면에 알림
+			const msg = String(ev.errorMessage ?? "").replace(/\s+/g, " ");
+			const why = /429|rate.?limit/i.test(msg) ? "한도 초과(429)" : msg.slice(0, 60);
+			console.log(`  [모델 오류] ${why} → ${Math.round((ev.delayMs ?? 0) / 1000)}초 뒤 재시도 (${ev.attempt}/${ev.maxAttempts})`);
+			summary.write(JSON.stringify({ type: "auto_retry_start", attempt: ev.attempt, maxAttempts: ev.maxAttempts,
+				delayMs: ev.delayMs, errorMessage: msg.slice(0, 300) }) + "\n");
+		} else if (ev.type === "auto_retry_end" && !ev.success) {
+			console.log(`  [모델 오류] 재시도를 모두 실패함: ${String(ev.finalError ?? "").slice(0, 100)}`);
 		} else if (ev.type === "tool_execution_start") {
 			toolArgs.set(ev.toolCallId, ev.args?.path ?? "");
 		} else if (ev.type === "tool_execution_end") {
@@ -256,6 +265,7 @@ async function main() {
 	});
 
 	await record("prepare", prepareText(prep), result.prepare);
+	console.log(`  [LLM] ${cfg.provider}/${cfg.model} 시작 (도구: ${cfg.tools.join(", ")})`);
 
 	// 2. LLM 실행
 	let timedOut = false;
