@@ -1,0 +1,23 @@
+{
+  "exp": "selfcheck_dev_1201",
+  "evaluated_at": "2026-12-01T17:29:32",
+  "pred_dir": "GT (자기 확인)",
+  "split": "dev",
+  "docs": [
+    "exam_1",
+    "exam_5",
+    "paper_0",
+    "paper_5",
+    "legal_0",
+    "legal_5",
+    "resume_0",
+    "resume_5",
+    "report_0",
+    "report_5"
+  ],
+  "hangul_version": "13.0.0.645",
+  "dpi": 300,
+  "tau_mm": 5.0,
+  "m6": true,
+  "seconds": 171
+}
