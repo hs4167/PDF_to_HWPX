@@ -1,0 +1,14 @@
+{
+  "exp": "hslee_claude_chat_opus_5_5_high_1125_exam_1",
+  "evaluated_at": "2026-11-27T01:22:25",
+  "pred_dir": "C:\\Users\\hslee\\Desktop\\NLP_PDF_to_HWPX\\repo\\results\\hslee_claude_chat_opus_5_5_high_1125_exam_1\\pred",
+  "split": "dev",
+  "docs": [
+    "exam_1"
+  ],
+  "hangul_version": "13.0.0.645",
+  "dpi": 300,
+  "tau_mm": 5.0,
+  "m6": true,
+  "seconds": 4
+}
