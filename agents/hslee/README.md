@@ -47,6 +47,9 @@ $R --exp hslee_compare_1130 --toolset compare --provider openrouter --model goog
 | `--prompt` | `base` | `prompts/{이름}.md` |
 | `--dpi` | 300 | 에이전트에 보여 줄 쪽 이미지 DPI |
 | `--timeout` | 1800 | LLM 실행 제한(초). 넘으면 세션을 중단하고 (`stopReason: timeout`) 변환은 그대로 진행 |
+| `--jobs` | 1 | 동시에 처리할 문서 수. 화면 진행 줄 앞에 `[문서]`가 붙고 문서마다 `progress.log`에도 남음. 무료 모델은 429가 늘 수 있어 2~3 권장. 한글 렌더링은 담당 프로세스가 차례로 처리하므로 충돌 없음 |
+| `--stagger` | 15 | 동시 실행 때 처음 문서들 사이 시작 간격(초), 요청이 한꺼번에 몰리지 않게 |
+| `--retries` | 8 | 모델 호출 오류(429 등) 재시도 횟수 |
 | `--split test` | 거부 | `--final-test`를 함께 줘야 실행 |
 
 실행 중에는 도구 호출이 한 줄씩 보인다 (`#차례 도구 경로`, 가드 차단은 `[guard]`).
@@ -76,6 +79,7 @@ $R --exp hslee_compare_1130 --toolset compare --provider openrouter --model goog
 | `result.json` | 하네스 요약: ok(변환 성공), stopReason(stop · error · timeout …), 단계별 초(steps), 차례 수, 토큰·비용, guard_blocks, 응답 모델, prepare·convert 결과 |
 | `pi_events_summary.jsonl` | 응답별 모델·토큰·비용·종료 이유, 도구 호출별 이름·경로·오류 여부 |
 | `guard.jsonl` | 가드가 막은 호출 |
+| `progress.log` | 화면에 나온 진행 줄 (도구 호출, 재시도, 고정 단계) |
 | `harness_stderr.txt`, `pipeline_stderr.txt`, `mcp.log` | 하네스·고정 단계·MCP 서버 출력 |
 | `ir.json`, `ir_resolved.json`, `crops/` | 에이전트가 쓴 JSON, 그림을 잘라 넣은 JSON |
 | `convert_errors.txt` | 변환 실패 시 오류 (`JSON 경로: 이유`) |

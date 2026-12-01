@@ -7,6 +7,7 @@ trajectory.html에 [pipeline:*] 기록으로 함께 남는다. 고정 단계의 
     uv run --with-requirements agents/hslee/requirements.txt agents/hslee/run.py \\
         --exp hslee_compare_1130 --toolset compare --provider openrouter --model google/gemma-4-31b-it:free [--docs resume_0]
     ... --exp tmp_dry --docs resume_0 --dry-run          # 작업 폴더·하네스 설정만 확인
+    ... --jobs 3                                          # 문서 3개를 동시에 (화면 줄 앞에 [문서])
 
 출력
     results/{exp}/pred/{doc}.hwpx       평가 입력
@@ -18,8 +19,12 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 
@@ -97,6 +102,66 @@ def save_record(work: Path, out: Path, dst: Path):
     shutil.rmtree(out, ignore_errors=True)
 
 
+PRINT_LOCK = threading.Lock()
+PROCS = set()                    # 실행 중인 하네스 (Ctrl+C 때 정리)
+PROCS_LOCK = threading.Lock()
+
+
+def say(doc: str, line: str):
+    with PRINT_LOCK:
+        print(f"[{doc}] {line}", flush=True)
+
+
+def run_harness(doc: str, cfg_path: Path, out: Path, env: dict, timeout: int):
+    """하네스 하나 실행. 진행 줄은 [문서]를 붙여 화면에, 같은 줄을 progress.log에. timeout초가 넘으면 끔"""
+    with open(out / "harness_stderr.txt", "w", encoding="utf-8") as fe, \
+            open(out / "progress.log", "w", encoding="utf-8") as fp:
+        p = subprocess.Popen(["node", str(HARNESS), str(cfg_path)], cwd=HERE, env=env, stdout=subprocess.PIPE,
+                             stderr=fe, text=True, start_new_session=True)     # 새 그룹: 끌 때 MCP 서버까지 함께
+        with PROCS_LOCK:
+            PROCS.add(p)
+        killed = threading.Event()
+
+        def kill():
+            killed.set()
+            _kill_group(p)
+        timer = threading.Timer(timeout, kill)
+        timer.start()
+        try:
+            for line in p.stdout:
+                line = line.rstrip()
+                if line:
+                    fp.write(line + "\n")
+                    fp.flush()
+                    say(doc, line.strip())
+            p.wait()
+        finally:
+            timer.cancel()
+            with PROCS_LOCK:
+                PROCS.discard(p)
+        return "killed (timeout)" if killed.is_set() else p.returncode
+
+
+def _descendants(pid: int) -> list:
+    """pid 아래 모든 자손 프로세스 (MCP 서버는 하네스와 다른 프로세스 그룹으로 뜨므로 부모 관계로 찾음)"""
+    out, todo = [], [pid]
+    while todo:
+        r = subprocess.run(["ps", "-o", "pid=", "--ppid", str(todo.pop())], capture_output=True, text=True)
+        kids = [int(x) for x in r.stdout.split()]
+        out += kids
+        todo += kids
+    return out
+
+
+def _kill_group(p: subprocess.Popen):
+    """하네스와 그 자손(MCP 서버, pipeline.py)을 모두 끔"""
+    for pid in _descendants(p.pid)[::-1] + [p.pid]:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
 def run_doc(args, doc: str, exp_dir: Path, env: dict) -> dict:
     work = RUN_ROOT / args.exp / doc
     out = RUN_ROOT / args.exp / f"{doc}.out"         # 하네스 기록: 작업 폴더 밖이라 에이전트가 못 봄
@@ -124,15 +189,9 @@ def _run_doc(args, doc, exp_dir, env, work, out, rec) -> dict:
         print("  하네스 설정:", json.dumps(cfg, ensure_ascii=False, indent=2).replace("\n", "\n  "))
         return {"doc": doc, "dry_run": "하네스 실행 안 함"}
 
-    # 하네스가 준비 → LLM → 변환을 모두 함. 진행 줄은 화면에 바로, 오류 출력은 파일에.
+    # 하네스가 준비 → LLM → 변환을 모두 함. 진행 줄은 화면에 [문서]를 붙여, 오류 출력은 파일에.
     # LLM 시간 초과는 하네스가 먼저 중단하고 변환까지 마침. 이건 하네스가 멈췄을 때의 백스톱
-    with open(out / "harness_stderr.txt", "w", encoding="utf-8") as fe:
-        try:
-            p = subprocess.run(["node", str(HARNESS), str(out / "config.json")], cwd=HERE, env=env,
-                               stderr=fe, text=True, timeout=args.timeout + 600)
-            rec["harness_exit"] = p.returncode
-        except subprocess.TimeoutExpired:
-            rec["harness_exit"] = "killed (timeout)"
+    rec["harness_exit"] = run_harness(doc, out / "config.json", out, env, args.timeout + 600)
     res_file = out / "result.json"
     res = json.loads(res_file.read_text(encoding="utf-8")) if res_file.is_file() else {}
     for k in ("seconds", "steps", "turns", "stopReason", "usage", "guard_blocks", "responseModel", "error"):
@@ -160,8 +219,16 @@ def main():
     ap.add_argument("--dpi", type=int, default=300, help="에이전트에 보여 줄 쪽 이미지 DPI")
     ap.add_argument("--timeout", type=int, default=1800, help="문서당 초")
     ap.add_argument("--retries", type=int, default=8, help="모델 호출 오류(429 등) 재시도 횟수 (10초부터 두 배, 최대 2분 간격)")
+    ap.add_argument("--jobs", type=int, default=1, help="동시에 처리할 문서 수 (무료 모델은 429가 늘 수 있어 2~3 권장)")
+    ap.add_argument("--stagger", type=float, default=15, help="동시 실행 때 처음 문서들 사이의 시작 간격(초), 요청이 한꺼번에 몰리지 않게")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
+    # Ctrl+C·종료 신호를 받으면 바로 정리하고 끝냄 (백그라운드로 띄우면 SIGINT가 무시된 채 시작되므로 기본값으로 되돌림)
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+
+    def _term(*_):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, _term)
 
     if args.split == "test" and not args.final_test:
         sys.exit("test 분할은 최종 평가에서 한 번만 씁니다. 정말이면 --final-test를 붙이세요")
@@ -184,20 +251,53 @@ def main():
     log = {"exp": args.exp, "started_at": datetime.now().isoformat(timespec="seconds"), "commit": git_hash(),
            "harness": "pi SDK (agents/hslee/harness/agent.ts)", "provider": args.provider, "model": args.model,
            "thinking": args.thinking, "prompt": args.prompt, "toolset": args.toolset, "tools": TOOLSETS[args.toolset], "dpi": args.dpi,
-           "split": args.split, "docs": []}
-    for d in docs:
-        print(f"[{d}]", flush=True)
+           "split": args.split, "jobs": args.jobs, "docs": []}
+    t0 = time.time()
+    log_lock = threading.Lock()
+
+    def write_log(final=False):
+        """문서가 끝날 때마다 agent_log.json 갱신 (중간에 멈춰도 기록이 남게). 문서 순서는 입력 순서대로"""
+        order = {d: i for i, d in enumerate(docs)}
+        recs = sorted(log["docs"], key=lambda r: order.get(r["doc"], 0))
+        done = [r for r in recs if "dry_run" not in r]
+        n = max(1, len(done))
+        log["docs"] = recs
+        log["summary"] = {"ok": sum(1 for r in done if r["ok"]), "done": len(done), "total": len(docs),
+                          "seconds_per_doc": round(sum(r.get("seconds", 0) for r in done) / n, 1),
+                          "cost_per_doc": round(sum((r.get("usage") or {}).get("cost", 0) for r in done) / n, 4),
+                          "wall_seconds": round(time.time() - t0, 1), "finished": final}
+        exp_dir.mkdir(parents=True, exist_ok=True)
+        (exp_dir / "agent_log.json").write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def one(i, d):
+        if args.jobs > 1 and i < args.jobs and args.stagger > 0:
+            time.sleep(i * args.stagger)             # 처음 묶음은 시간차를 두고 시작 (429 몰림 방지)
+        say(d, "시작")
         rec = run_doc(args, d, exp_dir, env)
-        log["docs"].append(rec)
-        print("  ", {k: v for k, v in rec.items() if k != "doc"}, flush=True)
+        say(d, "끝: " + str({k: v for k, v in rec.items() if k not in ("doc", "steps", "usage")}))
+        with log_lock:
+            log["docs"].append(rec)
+            if not args.dry_run:
+                write_log()
+        return rec
+
+    # with 블록을 쓰지 않음: with를 빠져나가면 진행 중인 문서가 끝날 때까지 기다려 Ctrl+C가 바로 듣지 않음
+    ex = ThreadPoolExecutor(max_workers=max(1, args.jobs))
+    try:
+        futs = [ex.submit(one, i, d) for i, d in enumerate(docs)]
+        for f in as_completed(futs):
+            f.result()
+        ex.shutdown()
+    except KeyboardInterrupt:
+        with PRINT_LOCK:
+            print("\n중단: 실행 중인 하네스와 MCP 서버를 정리합니다", flush=True)
+        with PROCS_LOCK:
+            for p in list(PROCS):
+                _kill_group(p)
+        os._exit(130)                                # 남은 대기 작업을 기다리지 않음
     if args.dry_run:
         return
-    ok = [r for r in log["docs"] if r["ok"]]
-    log["summary"] = {"ok": len(ok), "total": len(docs),
-                      "seconds_per_doc": round(sum(r.get("seconds", 0) for r in log["docs"]) / len(docs), 1),
-                      "cost_per_doc": round(sum((r.get("usage") or {}).get("cost", 0) for r in log["docs"]) / len(docs), 4)}
-    exp_dir.mkdir(parents=True, exist_ok=True)
-    (exp_dir / "agent_log.json").write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_log(final=True)
     print("요약:", log["summary"])
 
 
