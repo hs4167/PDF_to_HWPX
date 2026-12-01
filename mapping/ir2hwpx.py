@@ -448,7 +448,8 @@ class Builder:
                               vertAlign=vAlign, linkListIDRef="0", linkListNextIDRef="0",
                               textWidth=str(extra.get("textWidth", 0)), textHeight=str(extra.get("textHeight", 0)),
                               hasTextRef="0", hasNumRef="0")
-        self.paragraphs(sl, paras, style_id)
+        # 빈 칸·글상자 등 문단이 없으면 빈 문단 하나 (문단 없는 subList는 한글이 열지 못함, 본문과 같은 처리)
+        self.paragraphs(sl, paras or [{"paraStyle": next(iter(self.para)), "items": []}], style_id)
         return sl
 
     def auto_num(self, kind):
