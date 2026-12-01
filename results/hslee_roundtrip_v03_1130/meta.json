@@ -1,0 +1,23 @@
+{
+  "exp": "hslee_roundtrip_v03_1130",
+  "evaluated_at": "2026-11-30T19:21:39",
+  "pred_dir": "C:\\Users\\hslee\\Desktop\\NLP_PDF_to_HWPX\\repo\\results\\hslee_roundtrip_v03_1130\\pred",
+  "split": "dev",
+  "docs": [
+    "exam_1",
+    "exam_5",
+    "paper_0",
+    "paper_5",
+    "legal_0",
+    "legal_5",
+    "resume_0",
+    "resume_5",
+    "report_0",
+    "report_5"
+  ],
+  "hangul_version": "13.0.0.645",
+  "dpi": 300,
+  "tau_mm": 5.0,
+  "m6": true,
+  "seconds": 56
+}
