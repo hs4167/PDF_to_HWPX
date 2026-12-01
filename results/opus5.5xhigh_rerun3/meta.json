@@ -1,0 +1,16 @@
+{
+  "exp": "opus5.5xhigh_rerun3",
+  "evaluated_at": "2026-12-01T20:29:12",
+  "pred_dir": "C:\\Users\\UOS\\research\\PDF_to_HWPX\\results\\opus5.5xhigh",
+  "split": "dev",
+  "docs": [
+    "resume_1",
+    "resume_2",
+    "resume_3"
+  ],
+  "hangul_version": "13.0.0.645",
+  "dpi": 300,
+  "tau_mm": 5.0,
+  "m6": true,
+  "seconds": 59
+}
