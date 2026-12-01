@@ -1,9 +1,12 @@
 {
   "exp": "opus5.5xhigh",
-  "evaluated_at": "2026-12-01T20:27:32",
-  "pred_dir": "C:\\Users\\UOS\\research\\PDF_to_HWPX\\results\\opus5.5xhigh\\work\\_pred_openable",
+  "evaluated_at": "2026-12-01T21:27:09",
+  "pred_dir": "C:\\Users\\UOS\\research\\PDF_to_HWPX\\results\\opus5.5xhigh",
   "split": "all",
   "docs": [
+    "resume_1",
+    "resume_2",
+    "resume_3",
     "exam_0",
     "exam_1",
     "exam_2",
@@ -36,9 +39,6 @@
     "legal_8",
     "legal_9",
     "resume_0",
-    "resume_1",
-    "resume_2",
-    "resume_3",
     "resume_4",
     "resume_5",
     "resume_6",
@@ -60,5 +60,5 @@
   "dpi": 300,
   "tau_mm": 5.0,
   "m6": true,
-  "seconds": 326
+  "seconds": 344
 }
