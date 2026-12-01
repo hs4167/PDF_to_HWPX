@@ -621,4 +621,6 @@ TEDS = 1 - \frac{\text{TreeEditDistance}(\text{예측 표},\ \text{정답 표})}
   - 정답 없이 얻는 피드백: 1단계로 렌더링 없는 `compare_pdf` (ir.json ↔ 입력 PDF 값 직접 비교, MCP 도구, `--toolset compare`). 2단계로 Windows 한글 렌더링을 WSL에서 불러 입력 PDF와 비교하는 도구 (예정). LibreOffice·자체 렌더러는 한글과 배치가 달라 잘못된 신호 위험이 있어 보류
   - 정답 없는 피드백 2단계: `render_pdf` (MCP, `--toolset render`). WSL에서 Windows conda 파이썬을 불러 평가와 같은 한글 렌더링(`eval/render.py` 사본)으로 PDF를 만들고 입력 PDF와 글자 위치·쪽 수를 비교, 겹쳐 그린 그림을 모델이 봄. `compare_pdf`와 따로 두어 비교 실험. 개발은 실험 중인 폴더와 분리한 worktree(`~/PDF_to_HWPX_render`, 브랜치 `hslee/render`)에서
   - `render_pdf` 한글 실행 방식: 렌더링마다 한글을 켜고 끄면 창이 잠깐 만들어지며 포커스를 가져가 전체 화면 프로그램이 내려감 → Windows 쪽 담당 프로세스(`render_daemon.py`)가 한글을 한 번만 숨김 상태로 켜 두고 요청 파일을 차례로 처리, 30분 동안 요청이 없으면 종료. 평가 코드의 `restart()`처럼 모든 `Hwp.exe`를 강제 종료하는 동작은 쓰지 않음 (사용자 문서·평가 한글 보호)
+- **2026-12-01**
+  - 문서 병렬 처리: `run.py --jobs N` (기본 1). 문서마다 하네스 하나를 스레드 풀로 동시 실행, 진행 줄에 `[문서]`, 문서가 끝날 때마다 `agent_log.json` 갱신(`jobs`, `wall_seconds`), Ctrl+C·SIGTERM이면 하네스와 그 자손(MCP 서버는 다른 프로세스 그룹이라 부모 관계로 찾음)을 모두 끔. 처음 묶음은 `--stagger`초 간격으로 시작. 문서 하나에 15~25분 걸려 dev 10개 순차 실행이 3~4시간이었음
 
