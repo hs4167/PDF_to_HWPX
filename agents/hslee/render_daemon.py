@@ -88,9 +88,16 @@ def main():
         else:
             say(f"{a.idle}초 동안 요청 없음 → 종료")
     finally:
-        hwp.quit()
+        # 한글 닫기(COM Quit)가 멈추는 일이 있어 20초만 기다리고 프로세스를 끝냄 (멈춘 채 남아 있던 일 2026-12-01)
+        import threading
+        t = threading.Thread(target=hwp.quit, daemon=True)
+        t.start()
+        t.join(20)
+        if t.is_alive():
+            say("한글 닫기가 20초 안에 끝나지 않음 → 강제 종료")
         alive.unlink(missing_ok=True)
         log.close()
+        os._exit(0)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@
 결과는 stdout에 JSON 한 줄 (하네스가 읽어 trajectory에 [pipeline] 기록으로 남김). 오류가 나도 JSON으로 알림.
 
     prepare  작업 폴더에 input.pdf, page_k.png, schema.json, example.json만 두고 사용자 메시지를 만든다
+             --draft면 draft.py로 ir.json 초안·수식 그림(eq_sheet_k.png)·draft_notes.md도 만든다
     convert  ir.json의 그림 crop: 표기를 PDF에서 잘라 ir_resolved.json → mapping/ir2hwpx.py → HWPX
 """
 import argparse
@@ -35,9 +36,19 @@ CROP_DPI = 300
 
 
 def user_prompt(n_pages: int, page_info: str, check_tool: bool = False, compare_tool: bool = False,
-                render_tool: bool = False) -> str:
-    pages = ", ".join(f"page_{i}.png" for i in range(1, n_pages + 1))
+                render_tool: bool = False, draft: dict | None = None, img_ext: str = "png") -> str:
+    pages = ", ".join(f"page_{i}.{img_ext}" for i in range(1, n_pages + 1))
     jsons = ", ".join(f"page_{i}.json" for i in range(1, n_pages + 1))
+    if draft is not None:
+        sheets = ", ".join(s["file"] for s in draft.get("eq_sheets", []))
+        return (f"이 폴더의 ir.json은 입력 PDF에서 규칙으로 만든 초안이다 (쪽 크기: {page_info}). 먼저 draft_notes.md를 읽고, "
+                f"쪽 이미지({pages})와 ir.json을 비교해 틀린 곳만 edit로 고쳐라. ir.json 전체를 다시 쓰지 마라. "
+                + (f"수식 자리 {draft['equations']}개(TODO_EQ_n)는 수식 그림({sheets})의 EQ n을 보고 한글 수식 스크립트로 바꿔라. "
+                   if draft.get("equations") else "")
+                + ("고칠 때마다 check_ir로 검사해 통과시켜라. " if check_tool else "")
+                + ("check_ir가 통과하면 render_pdf로 한글 렌더링을 입력 PDF와 비교하고, 어긋난 곳을 고쳐라. " if render_tool else "")
+                + ("check_ir가 통과하면 compare_pdf로 입력 PDF와 비교해 알려 준 차이를 고쳐라. " if compare_tool else "")
+                + "고칠 것이 없으면 그대로 끝내도 된다.")
     return (f"이 폴더의 쪽 이미지({pages})와 PDF에서 읽은 쪽 정보({jsons})를 read 도구로 모두 보고, "
             f"schema.json(JSON 스키마)과 example.json을 참고해 원본과 같은 모양의 문서를 ir.json으로 작성하라. "
             f"쪽 크기: {page_info}. "
@@ -145,8 +156,19 @@ def page_info_json(page, number: int) -> dict:
     }
 
 
+def page_json_text(info: dict) -> str:
+    """page_k.json 글: 줄·선·그림 하나가 한 줄 (read 도구가 한 줄 50KB를 넘으면 못 읽으므로 한 줄짜리 JSON을 쓰지 않음)"""
+    head = {k: v for k, v in info.items() if k not in ("lines", "drawings", "images")}
+    out = ["{"] + [f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False, separators=(',', ':'))}," for k, v in head.items()]
+    for key in ("lines", "drawings", "images"):
+        rows = [json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in info[key]]
+        out.append(f'"{key}": [' + ("" if not rows else "\n  " + ",\n  ".join(rows) + "\n") + "]"
+                   + ("," if key != "images" else ""))
+    return "\n".join(out) + "\n}\n"
+
+
 def prepare(input_pdf: Path, work: Path, dpi: int, check_tool: bool = False, compare_tool: bool = False,
-            render_tool: bool = False) -> dict:
+            render_tool: bool = False, draft: bool = False, page_px: int | None = None) -> dict:
     """작업 폴더에 입력 PDF·쪽 PNG·스키마만 둔다"""
     if work.exists():
         shutil.rmtree(work)
@@ -157,10 +179,13 @@ def prepare(input_pdf: Path, work: Path, dpi: int, check_tool: bool = False, com
     counts = []
     with fitz.open(work / "input.pdf") as pdf:
         for i, page in enumerate(pdf, 1):
-            page.get_pixmap(dpi=dpi).save(work / f"page_{i}.png")
+            if page_px:                          # 작은 흑백 JPEG (긴 변 page_px): 프록시 요청 크기 제한(1MB) 때문
+                z = page_px / max(page.rect.width, page.rect.height)
+                page.get_pixmap(matrix=fitz.Matrix(z, z), colorspace=fitz.csGRAY).save(work / f"page_{i}.jpg", jpg_quality=70)
+            else:
+                page.get_pixmap(dpi=dpi).save(work / f"page_{i}.png")
             info = page_info_json(page, i)
-            (work / f"page_{i}.json").write_text(json.dumps(info, ensure_ascii=False, separators=(",", ":")),
-                                                 encoding="utf-8")
+            (work / f"page_{i}.json").write_text(page_json_text(info), encoding="utf-8")
             counts.append({"page": i, "lines": len(info["lines"]),
                            "spans": sum(len(l["spans"]) for l in info["lines"]),
                            "drawings": len(info["drawings"]), "images": len(info["images"]),
@@ -169,8 +194,15 @@ def prepare(input_pdf: Path, work: Path, dpi: int, check_tool: bool = False, com
         r = pdf[0].rect
     w, h = round(r.width / MM, 1), round(r.height / MM, 1)
     page_info = f"{w} × {h} mm, {n}쪽"
+    dinfo = None
+    if draft:                                   # 규칙으로 만든 ir.json 초안 (LLM은 고치기만)
+        import draft as draft_mod
+        dinfo = draft_mod.write_draft(work / "input.pdf", work)
+        shutil.copy(work / "ir.json", work / ".ir_draft.json")      # LLM이 망가뜨려 변환에 실패하면 이것으로 (convert)
+        dinfo = {k: v for k, v in dinfo.items() if k != "char_styles"}
     return {"ok": True, "input": input_pdf.name, "pages": n, "page_mm": [w, h], "dpi": dpi, "page_json": counts,
-            "files": sorted(p.name for p in work.iterdir()), "user_prompt": user_prompt(n, page_info, check_tool, compare_tool, render_tool)}
+            "draft": dinfo, "files": sorted(p.name for p in work.iterdir()),
+            "user_prompt": user_prompt(n, page_info, check_tool, compare_tool, render_tool, dinfo, "jpg" if page_px else "png")}
 
 
 def resolve_crops(ir_path: Path, pdf_path: Path, dpi: int = CROP_DPI) -> int:
@@ -214,6 +246,16 @@ def convert(work: Path, pred: Path) -> dict:
         crops, errs = 0, [f"{type(e).__name__}: {e}"]
     if errs:
         (work / "convert_errors.txt").write_text("\n".join(errs), encoding="utf-8")
+        draft = work / ".ir_draft.json"
+        if draft.is_file():                      # 규칙 초안으로 대신 변환 (LLM 수정이 문법·스키마를 깨뜨린 경우)
+            try:
+                crops = resolve_crops(draft, work / "input.pdf")
+                d_errs = ir2hwpx_convert(work / "ir_resolved.json", pred, work)
+            except Exception as e:
+                d_errs = [f"{type(e).__name__}: {e}"]
+            if not d_errs:
+                return {"ok": True, "fallback": "draft", "crops": crops, "pred": str(pred), "bytes": pred.stat().st_size,
+                        "llm_error": f"변환 오류 {len(errs)}개 → 초안으로 변환", "errors": errs[:5]}
         return {"ok": False, "crops": crops, "error": f"변환 오류 {len(errs)}개", "errors": errs}
     return {"ok": True, "crops": crops, "pred": str(pred), "bytes": pred.stat().st_size}
 
@@ -277,6 +319,15 @@ def _with_lines(errs: list, text: str) -> list:
             p = p.rsplit("/", 1)[0] if "/" in p else ""
         out.append(f"{lines[p]}번째 줄 · {e}" if p in lines else e)
     return out
+
+
+def todo_equations(work: Path) -> list:
+    """ir.json에 남은 수식 자리(TODO_EQ_n): [(n, 줄 번호)]"""
+    ir = work / "ir.json"
+    if not ir.is_file():
+        return []
+    return [(m[1], k + 1) for k, row in enumerate(ir.read_text(encoding="utf-8").split("\n"))
+            for m in re.finditer(r"TODO_EQ_(\d+)", row)]
 
 
 def check(work: Path) -> dict:
@@ -622,6 +673,8 @@ def main():
     p.add_argument("--check-tool", action="store_true", help="사용자 메시지에 check_ir 도구 사용을 넣음")
     p.add_argument("--compare-tool", action="store_true", help="사용자 메시지에 compare_pdf 도구 사용을 넣음")
     p.add_argument("--render-tool", action="store_true", help="사용자 메시지에 render_pdf 도구 사용을 넣음")
+    p.add_argument("--draft", action="store_true", help="ir.json 초안을 규칙으로 만들어 둠 (draft.py)")
+    p.add_argument("--page-px", type=int, help="쪽 이미지를 긴 변 이 픽셀의 흑백 JPEG로 (page_k.jpg)")
     c = sub.add_parser("convert")
     c.add_argument("--work", required=True)
     c.add_argument("--pred", required=True)
@@ -632,7 +685,7 @@ def main():
     a = ap.parse_args()
     try:
         if a.cmd == "prepare":
-            out = prepare(Path(a.input), Path(a.work), a.dpi, a.check_tool, a.compare_tool, a.render_tool)
+            out = prepare(Path(a.input), Path(a.work), a.dpi, a.check_tool, a.compare_tool, a.render_tool, a.draft, a.page_px)
         elif a.cmd == "check":
             out = check(Path(a.work))
         elif a.cmd == "compare":

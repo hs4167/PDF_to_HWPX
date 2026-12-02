@@ -42,7 +42,13 @@ def check_ir(path: str = "ir.json") -> str:
         return f"check_ir는 작업 폴더의 ir.json만 검사합니다 (받은 path: {Path(path).name}). 결과를 ir.json으로 쓰고 다시 부르세요."
     r = pipeline.check(WORK)
     if r["ok"]:
-        return f"통과: ir.json을 HWPX로 변환할 수 있음 (그림 {r.get('crops', 0)}개 잘라 넣음)"
+        msg = f"통과: ir.json을 HWPX로 변환할 수 있음 (그림 {r.get('crops', 0)}개 잘라 넣음)"
+        todo = pipeline.todo_equations(WORK)
+        if todo:
+            msg += (f"\n단, 수식 자리 {len(todo)}개가 아직 TODO로 남아 있음 (줄 번호: "
+                    + ", ".join(f"{n}({line})" for n, line in todo[:20]) + (" …" if len(todo) > 20 else "")
+                    + "). eq_sheet_k.jpg의 같은 번호 그림을 보고 한글 수식 스크립트로 바꾸세요.")
+        return msg
     errs = r["errors"]
     shown = [e if len(e) <= 400 else e[:400] + " …" for e in errs[:MAX_ERRORS]]
     more = f"\n… 외 {len(errs) - MAX_ERRORS}개" if len(errs) > MAX_ERRORS else ""

@@ -31,6 +31,7 @@ import {
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { Agent, fetch as undiciFetch, setGlobalDispatcher } from "undici";
 import { createSandboxGuard } from "../extensions/sandbox_guard.ts";
 
 interface Config {
@@ -51,6 +52,45 @@ interface Config {
 	tools: string[];
 	timeoutSec: number;
 	retries?: number;
+	draft?: boolean;
+	pagePx?: number;
+	maxRequestKb?: number;
+}
+
+/** 모델 요청 하나를 limit 바이트 아래로: 마지막 이미지만 남기고 앞 이미지를 글로 바꾸고, 그래도 크면 오래된 도구 결과·긴 글부터
+ * 생략 표시로 바꿈 (학교 프록시가 1MB 넘는 요청을 413으로 거절). 세션 기록은 그대로이고 보내는 요청만 바꿈. 바꾼 내용을 돌려줌 */
+function shrinkPayload(payload: any, limit: number, maxImages = Infinity): { before: number; after: number; images: number; texts: number } {
+	const size = () => Buffer.byteLength(JSON.stringify(payload));
+	const before = size();
+	let images = 0, texts = 0;
+	const msgs: any[] = Array.isArray(payload?.messages) ? payload.messages : [];
+	const imgRefs: { arr: any[]; i: number }[] = [];
+	for (const m of msgs) {
+		if (Array.isArray(m.content)) m.content.forEach((part: any, i: number) => {
+			if (part && (part.type === "image_url" || part.type === "image")) imgRefs.push({ arr: m.content, i });
+		});
+	}
+	// 이미지 개수 제한 (서버 --limit-mm-per-prompt): 최근 maxImages장만
+	const omit = "(앞 차례에서 본 이미지: 요청 크기 제한으로 생략. 다시 보려면 read)";
+	const over = Math.max(0, imgRefs.length - maxImages);
+	for (const r of imgRefs.slice(0, over)) { r.arr[r.i] = { type: "text", text: omit }; images++; }
+	if (size() <= limit || !msgs.length) return { before, after: size(), images, texts };
+	for (const r of imgRefs.slice(over, -1)) {
+		r.arr[r.i] = { type: "text", text: omit };
+		images++;
+	}
+	const keepTail = 4;                       // 마지막 몇 메시지는 그대로
+	for (let k = 1; k < msgs.length - keepTail && size() > limit; k++) {
+		const m = msgs[k];
+		if (m.role === "system" || m.role === "assistant") continue;
+		const note = "(앞 차례 결과: 요청 크기 제한으로 생략. 필요하면 다시 read)";
+		if (typeof m.content === "string" && m.content.length > 1500) { m.content = note; texts++; }
+		else if (Array.isArray(m.content)) m.content.forEach((part: any, i: number) => {
+			if (part?.type === "text" && (part.text ?? "").length > 1500) { m.content[i] = { type: "text", text: note }; texts++; }
+			if (part && (part.type === "image_url" || part.type === "image")) { m.content[i] = { type: "text", text: note }; images++; }
+		});
+	}
+	return { before, after: size(), images, texts };
 }
 
 const usageTotal = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
@@ -89,7 +129,8 @@ function prepareText(prep: any): string {
 
 function convertText(conv: any, doc: string): string {
 	if (conv.ok) {
-		return `변환 성공 (고정 단계): 그림 ${conv.crops}개 잘라 넣음 → \`pred/${doc}.hwpx\` (${Math.round(conv.bytes / 1024)} KB)`;
+		const fb = conv.fallback ? ` **LLM이 고친 ir.json은 ${conv.llm_error}** — 규칙 초안(.ir_draft.json)으로 대신 변환.` : "";
+		return `변환 성공 (고정 단계): 그림 ${conv.crops}개 잘라 넣음 → \`pred/${doc}.hwpx\` (${Math.round(conv.bytes / 1024)} KB).${fb}`;
 	}
 	const errs: string[] = conv.errors ?? [];
 	const shown = errs.slice(0, 30).map((e) => e.length > 300 ? e.slice(0, 300) + " …" : e);
@@ -120,6 +161,10 @@ async function main() {
 	}
 	const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf-8")) as Config;
 	fs.mkdirSync(cfg.outDir, { recursive: true });
+	// 응답 헤더·본문 대기 제한 끔 (Node fetch 기본 5분). 직접 띄운 서버 모델은 긴 입력에서 첫 토큰까지 5분을 넘길 수 있음.
+	// SDK는 pi CLI처럼 디스패처를 설정하지 않으므로 여기서 설정. 문서 전체 시간 제한은 timeoutSec으로 관리
+	setGlobalDispatcher(new Agent({ headersTimeout: 0, bodyTimeout: 0 }));
+	globalThis.fetch = undiciFetch as unknown as typeof fetch;
 	const t0 = Date.now();
 	const result: Record<string, any> = { ok: false, doc: cfg.doc, provider: cfg.provider, model: cfg.model };
 	const finish = (extra: Record<string, unknown>) => {
@@ -131,7 +176,9 @@ async function main() {
 	console.log("  [pipeline] prepare");
 	const prep = runPipeline(cfg, "prepare", ["--input", cfg.inputPdf, "--work", cfg.workDir, "--dpi", String(cfg.dpi),
 		...(cfg.mcpServer ? ["--check-tool"] : []), ...(cfg.tools.includes("mcp__hwpx__compare_pdf") ? ["--compare-tool"] : []),
-		...(cfg.tools.includes("mcp__hwpx__render_pdf") ? ["--render-tool"] : [])]);
+		...(cfg.tools.includes("mcp__hwpx__render_pdf") ? ["--render-tool"] : []),
+		...(cfg.draft ? ["--draft"] : []),
+		...(cfg.pagePx ? ["--page-px", String(cfg.pagePx)] : [])]);
 	result.prepare = { ...prep, user_prompt: undefined };
 	if (!prep.ok) {
 		finish({ error: `준비 실패: ${prep.error}` });
@@ -181,6 +228,17 @@ async function main() {
 			(pi: ExtensionAPI) => {
 				piApi = pi;                            // 고정 단계 기록을 세션에 남길 때 씀
 			},
+			// 요청 크기 제한 (--max-request-kb): 보내기 직전 payload를 줄이고 크기를 기록
+			(pi: ExtensionAPI) => {
+				const sizeLog = fs.createWriteStream(path.join(cfg.outDir, "request_sizes.jsonl"));
+				pi.on("before_provider_request", (event: any) => {
+					const limit = cfg.maxRequestKb ? cfg.maxRequestKb * 1024 : Infinity;
+					const r = shrinkPayload(event.payload, limit, cfg.maxRequestKb ? 4 : Infinity);
+					sizeLog.write(JSON.stringify({ t: new Date().toISOString(), ...r }) + "\n");
+					if (r.images || r.texts) console.log(`  [요청 크기] ${Math.round(r.before / 1024)}KB → ${Math.round(r.after / 1024)}KB (이미지 ${r.images}개·결과 ${r.texts}개 생략)`);
+					return r.before === r.after ? undefined : event.payload;
+				});
+			},
 			// 모델용 도구: MCP 서버 하나만 (mcp.json 같은 전역·프로젝트 설정은 읽지 않음)
 			...(cfg.mcpServer ? [
 				createMcpExtension({
@@ -193,6 +251,7 @@ async function main() {
 						command: cfg.python,
 						args: [cfg.mcpServer!, "--workdir", cfg.workDir],
 						exposure: "direct",
+						timeout: 300,                      // 요청당 초 (기본 60). render_pdf는 한글 켜기 + 동시 실행 대기로 60초를 넘김
 						description: "ir.json을 HWPX로 변환할 수 있는지 검사 (check_ir)",
 					});
 				},
@@ -213,6 +272,9 @@ async function main() {
 		// 무료 모델은 일시 한도 초과(429)가 잦아 기본(3번, 2초부터)보다 끈기 있게 재시도: 8번, 10초부터 두 배, 한 번에 최대 2분
 		settingsManager: SettingsManager.inMemory({
 			retry: { enabled: true, maxRetries: cfg.retries ?? 8, baseDelayMs: 10000, maxAgentDelayMs: 120000 },
+			// 응답 대기 제한 끔 (기본 5분). 직접 띄운 서버 모델은 긴 입력에서 첫 응답까지 5분을 넘기고, 프록시가 스트림을 모아
+			// 보내면 그동안 데이터가 오지 않음. 문서 전체 시간 제한은 timeoutSec으로 하네스가 관리
+			httpIdleTimeoutMs: 0,
 		}),
 	});
 	await session.bindExtensions({});

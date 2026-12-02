@@ -65,7 +65,7 @@ feat: JSON → HWPX 매핑 도구와 스키마 v0.2 추가
 
 1. **왕복 검증**: `mapping/hwpx2ir.py`·`roundtrip.py` (2026-11-30). v0.2는 `results/hslee_roundtrip_1130/` (Windows 평가 완료: M0~M3·M4-b ≈1, M4-a 0, M5 0.001~0.43), v0.3은 `results/hslee_roundtrip_v03_1130/` (오프라인만). M5가 낮은 원인 분석과 v0.3 Windows 평가 남음
 2. 한글에서 확인할 것: 수식 크기 대략값을 한글이 다시 계산하는지, 행 높이 생략 시 내용에 맞게 늘어나는지, 탭 폭 고정값(4000), 단 개수가 바뀌는 두 번째 section, 표·수식 문서에서 줄 배치를 비워도 되는지
-3. PDF 추출 도구: PyMuPDF로 `obs`(위치·글꼴·선·면·그림)를 채운 JSON 뼈대. 한글 PDF의 수식 글자는 PUA 코드(HyhwpEQ 글꼴)로 남아 있음
+3. PDF 추출 도구: `agents/hslee/draft.py`가 PDF에서 규칙으로 `ir.json` 초안을 만듦 (2026-12-01, `--draft`). 남은 것: 같은 높이에 나란히 놓인 표·상자, 각주, 수식 덩어리 나누기. 한글 PDF의 수식 글자는 PUA 코드(HyhwpEQ 글꼴)로 남아 있음
 4. 에이전트 베이스라인: `agents/hslee/` — `run.py`(실험 러너) → `harness/agent.ts`(pi SDK, 준비 → LLM → 변환을 고정 순서로, 각 단계를 trajectory.html에 기록) + `pipeline.py`(고정 단계 Python). LLM only 실험 완료. 다음은 FastMCP로 모델용 도구 추가
 
 ## 꼭 지킬 결정

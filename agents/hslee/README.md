@@ -37,6 +37,7 @@ R="uv run --with-requirements agents/hslee/requirements.txt agents/hslee/run.py"
 $R --exp tmp_dry --docs resume_0 --dry-run                                          # 작업 폴더·하네스 설정만 확인
 $R --exp hslee_compare_1130 --toolset compare --provider openrouter --model google/gemma-4-31b-it:free --docs resume_0   # 한 문서 (무료 모델)
 $R --exp hslee_compare_1130 --toolset compare --provider openrouter --model google/gemma-4-31b-it:free             # dev 10개 (무료 모델)
+$R --exp hslee_draft_1201 --draft --prompt draft --toolset render --provider openrouter --model nvidia/nemotron-3.5-super-vl:free --jobs 3   # 규칙 초안 + LLM 다듬기
 ```
 
 | 옵션 | 기본값 | 내용 |
@@ -45,6 +46,9 @@ $R --exp hslee_compare_1130 --toolset compare --provider openrouter --model goog
 | `--thinking` | `medium` | off · minimal · low · medium · high · xhigh · max |
 | `--toolset` | `check` | 모델이 쓰는 도구. `files` = read·write·edit, `check` = + `check_ir`, `compare` = + `check_ir`·`compare_pdf`, `render` = + `check_ir`·`render_pdf` (MCP, Windows 한글 필요) |
 | `--prompt` | `base` | `prompts/{이름}.md` |
+| `--draft` | 꺼짐 | 준비 단계에서 `draft.py`가 `ir.json` 초안을 PDF에서 규칙으로 만들어 둠. LLM은 `edit`로 고치기만 (`--prompt draft`와 함께) |
+| `--page-px` | 없음 | 쪽 이미지를 긴 변 이 픽셀의 흑백 JPEG(`page_k.jpg`)로. 요청 크기 제한이 있는 서버용 (1600이면 장당 35~170KB) |
+| `--max-request-kb` | 없음 | 모델 요청 하나의 최대 크기. 보내기 직전 최근 이미지 4장만 남기고, 넘으면 오래된 이미지·도구 결과부터 "(생략)"으로 바꿈 (세션 기록은 그대로). 크기는 `request_sizes.jsonl` |
 | `--dpi` | 300 | 에이전트에 보여 줄 쪽 이미지 DPI |
 | `--timeout` | 1800 | LLM 실행 제한(초). 넘으면 세션을 중단하고 (`stopReason: timeout`) 변환은 그대로 진행 |
 | `--jobs` | 1 | 동시에 처리할 문서 수. 화면 진행 줄 앞에 `[문서]`가 붙고 문서마다 `progress.log`에도 남음. 무료 모델은 429가 늘 수 있어 2~3 권장. 한글 렌더링은 담당 프로세스가 차례로 처리하므로 충돌 없음 |
@@ -63,10 +67,12 @@ $R --exp hslee_compare_1130 --toolset compare --provider openrouter --model goog
 | `harness/agent.ts` | 문서 하나를 준비 → LLM → 변환까지 고정 순서로 실행하고 세션에 기록. 설정은 `config.json` 하나로 받음 |
 | `render.py`, `render_daemon.py` | `render_pdf` 구현: WSL에서 Windows conda 파이썬(`pdf_to_hwpx`, 경로는 `PDF2HWPX_WIN_PYTHON`)으로 렌더링 담당 프로세스를 띄움. 담당 프로세스가 한글을 **한 번만** 숨김 상태로 켜 두고 요청을 차례로 PDF로 만듦 (렌더링마다 켜면 창이 포커스를 가져가 전체 화면 프로그램이 내려감). 30분(`PDF2HWPX_RENDER_IDLE`, 초) 동안 요청이 없으면 한글을 닫고 종료. 다른 한글 창은 건드리지 않음. 수동 종료: `python agents/hslee/render.py --stop` |
 | `mcp/server.py` | 모델용 도구 MCP 서버 (FastMCP, stdio). 하네스가 문서마다 띄움. 도구 `check_ir` |
+| `draft.py` | 입력 PDF → `ir.json` 초안 (LLM 없이 규칙으로). 아래 "규칙 초안" 참고 |
 | `pipeline.py` | 고정 단계의 Python 코드: `prepare`(작업 폴더·쪽 이미지·쪽 정보 JSON·사용자 메시지), `convert`(그림 잘라내기·ir2hwpx), `check`(임시 폴더에서 변환해 보기, check_ir가 씀). 결과는 JSON 한 줄 |
 | `harness/package.json`, `package-lock.json` | pi SDK 버전 고정 (`node_modules/`는 커밋 안 함) |
 | `extensions/sandbox_guard.ts` | `createSandboxGuard({root, allowed, onBlock})`: 작업 폴더 밖 경로·허용 외 도구 차단 |
 | `prompts/base.md` | 시스템 프롬프트 (기본, `page_k.json` 설명 포함) |
+| `prompts/draft.md` | 초안을 고치는 시스템 프롬프트 (`--draft`): 수식 → 띄어쓰기 → Type3 글꼴 → 스타일 이름 → 구조 순서, PDF에서 잰 숫자는 바꾸지 않음 |
 | `prompts/llm_only.md` | 쪽 이미지만 주던 때의 프롬프트 (`hslee_llmonly_1125_*` 재현용) |
 | `pi/` | pi 인증·모델 캐시 폴더 (자동 생성, 커밋 안 함) |
 
@@ -99,6 +105,34 @@ $R --exp hslee_compare_1130 --toolset compare --provider openrouter --model goog
 
 알려진 한계 (프롬프트에도 적음): Type3 글꼴(`T1`, `T4` …) 글자는 원래 글꼴 이름이 없고 띄어쓰기가 빠질 수 있다. 수식 글자는 `HyhwpEQ` 글꼴의 사용자 정의 문자(U+E000~)라 글자로 읽을 수 없다.
 크기: dev 문서 쪽당 15~62 KB (report_0 1쪽 62 KB, exam_1 1쪽 50 KB).
+줄·선·그림 하나를 한 줄에 쓴다 (2026-12-01부터. 한 줄짜리 JSON은 100KB가 넘어 `read`가 50KB 한계로 읽지 못했고, 모델이 줄을 나누려고 `edit`를 반복하다 실패함).
+
+## 규칙 초안 (`draft.py`, `--draft`)
+
+LLM이 글자 수천 개와 좌표를 직접 옮겨 쓰면 출력 토큰이 수십만 개 들고 구조·배치가 틀어진다 (`hslee_nemotron_1201` 분석). 그래서 PDF에서 잴 수 있는 것은 코드가 채운다.
+한글 줄 배치 규칙(`docs/hwpx xml rule.md` 3.6·3.11·3.17: 줄 상자 = 글자 크기, 기준선 85%, 줄 사이 간격 = 크기 × (줄 간격% − 100), 표 바깥 여백 1mm, 칸 안쪽 여백 좌우 1.8·위아래 0.5mm)에 맞춰 PDF 기준선이 같은 자리에 오도록 간격을 정한다.
+
+| 항목 | 방법 |
+|---|---|
+| 글자 | rawdict 글자. 겹쳐 찍은 글자(굵게 흉내)는 하나로, 보이지 않는 글자 층(alpha 0)은 보이는 같은 글자가 근처에 있으면 버리고 없으면 블록마다 한 줄로 이어 붙임. 띄어쓰기는 글자 사이 간격(0.22em 넘으면)으로, 3em 넘으면 탭 |
+| 글자 모양 | 글꼴(CP949 이름 복원, 영문 PDF 이름 → 한글 이름, Type3 → 함초롬바탕), 크기, 굵게·기울임·위 첨자·색, 자간(이어진 한글 두 글자 사이 거리 − 1em) |
+| 단 | 가운데 긴 세로선(단 구분선) 또는 가운데를 가로지르는 것 없이 양쪽에 줄·표가 고루 있으면 2단. 단 영역 위 제목은 1단 구역, 오른쪽 단 첫 문단은 `columnBreakBefore` |
+| 문단 | 같은 높이 조각을 한 줄로 → 줄 간격이 1.3배 넘게 벌어지거나, 글자 크기가 바뀌거나, 앞 줄이 일찍 끝났거나(다음 낱말이 들어갈 자리), 번호·기호로 시작하거나, 들여쓰기가 바뀌면 새 문단 |
+| 문단 모양 | 정렬(양쪽·가운데·오른쪽·왼쪽), 왼쪽·오른쪽·첫 줄 들여쓰기(내어쓰기), 줄 간격은 **고정값(pt) = PDF 기준선 간격** (문서의 보통 값과 3% 안이면 그 값. 비율(%)로 주면 글꼴에 따라 실제 간격이 달라 쪽 아래로 갈수록 밀림), 문단 위 간격 = 기준선이 PDF와 같은 자리에 오게. 쪽마다 첫 문단은 `pageBreakBefore`, 본문 영역은 아래로 넉넉히(꼬리말이 없으면 종이 아래 6mm까지) |
+| 표 | 선을 이어진 묶음으로 → 가로·세로 위치로 격자 → 칸 사이 선이 없으면 병합 → 칸마다 테두리(종류·굵기·색)·배경·세로 정렬·안쪽 여백(글자가 가장자리에 더 붙어 있으면 줄임), 칸 안 글자·그림. 글자처럼 취급(inline), 열 너비·행 높이 |
+| 그림 | 래스터 그림은 `crop:`. 같은 높이에 글자가 있으면 종이 기준 고정 위치(글 앞)로, 나란히 놓인 그림은 한 문단에. 곡선·많은 선이 모인 벡터 그림 영역도 `crop:` |
+| 도형 | 표·그림에 안 쓰인 선 → 선 도형(밑줄로 보이는 짧은 선은 뺌), 글자 없는 상자 → 사각형 (종이 기준 고정) |
+| 머리말·꼬리말·쪽 번호 | 쪽 위·아래 띠에서 여러 쪽에 반복되는 줄, 숫자만 있는 줄(`- 1 -` 등)은 쪽 번호 |
+| 수식 | `HyhwpEQ` 글자를 가까운 것끼리 덩어리로 → `TODO_EQ_n` 자리 (크기·기준선은 PDF 값), `eq_sheet_k.png`에 번호와 함께 크게 |
+
+변환 안전장치: 준비 단계가 초안을 `.ir_draft.json`으로 남기고, LLM이 고친 `ir.json`이 변환에 실패하면 초안으로 대신 변환한다 (`result.json`·`agent_log.json`에 `fallback: draft`).
+LLM에게 남기는 것: 수식 스크립트, Type3 글꼴 고르기, 띄어쓰기 확인, 스타일 이름, 각주·글상자·번호 문단. `check_ir`는 `TODO_EQ`가 남아 있으면 통과 메시지에 함께 알려 준다.
+알려진 한계: 같은 높이의 표·글자 상자가 나란히 있으면 세로로 쌓임(머리 부분), 각주를 본문 글자로 둠, 쉼표로 이어진 수식 두 개가 한 덩어리가 될 수 있음, 2단이 아닌 다단은 모름.
+
+## 직접 띄운 서버 모델 (학교 GPU, vLLM)
+
+`serve_vllm.sh`를 서버에 복사해 실행 (Qwen3.8-27B, TP 2, 컨텍스트 131072, 도구 파서 `qwen3_coder`). 이 PC에서는 code-server 프록시로 부르므로 pi provider `uos`(`pi/models.json`, 커밋 안 함)가 `.env`의 `UOS_SESSION_API_KEY`(로그인 쿠키)·`UOS_VLLM_API_KEY`를 헤더로 보낸다.
+제약과 대응: 프록시가 1MB 넘는 요청을 413으로 거절(→ `--page-px 1600 --max-request-kb 900`), 서버가 한 요청의 이미지를 8장까지만 받음(→ 최근 4장), 긴 입력은 첫 토큰까지 5분을 넘김(→ 하네스가 fetch 헤더·pi 대기 제한을 끔).
 
 ## 모델용 도구: MCP (`mcp/server.py`)
 

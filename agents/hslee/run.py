@@ -46,7 +46,7 @@ TOOLSETS = {"files": ["read", "write", "edit"],
 # 작업 폴더는 저장소 밖에 둔다 (상위 폴더를 거슬러 올라가도 저장소·정답이 없게). 끝나면 results/{exp}/work/로 복사
 RUN_ROOT = Path(os.environ.get("PDF2HWPX_RUN_ROOT", Path.home() / ".cache" / "pdf2hwpx_runs"))
 # 결과 폴더로 옮기지 않는 파일: 입력 PDF에서 다시 만들 수 있거나 저장소에 이미 있는 것
-SKIP_COPY = ("input.pdf", "page_*.png", "page_*.json", "schema.json", "example.json")
+SKIP_COPY = ("input.pdf", "page_*.png", "page_*.jpg", "page_*.json", "schema.json", "example.json")
 
 
 def load_env():
@@ -86,7 +86,8 @@ def harness_config(args, doc: str, work: Path, out: Path, exp_dir: Path) -> dict
             "mcpServer": str(MCP_SERVER) if args.toolset != "files" else None,
             "systemPromptPath": str(HERE / "prompts" / f"{args.prompt}.md"),
             "provider": args.provider, "model": args.model, "thinking": args.thinking,
-            "tools": TOOLSETS[args.toolset], "timeoutSec": args.timeout, "retries": args.retries}
+            "tools": TOOLSETS[args.toolset], "timeoutSec": args.timeout, "retries": args.retries, "draft": args.draft,
+            "pagePx": args.page_px, "maxRequestKb": args.max_request_kb}
 
 
 def save_record(work: Path, out: Path, dst: Path):
@@ -183,7 +184,9 @@ def _run_doc(args, doc, exp_dir, env, work, out, rec) -> dict:
     cfg = harness_config(args, doc, work, out, exp_dir)
     (out / "config.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
     if args.dry_run:
-        prep = pipeline.prepare(INPUTS / f"{doc}.pdf", work, args.dpi, check_tool=args.toolset != "files", compare_tool=args.toolset == "compare", render_tool=args.toolset == "render")
+        prep = pipeline.prepare(INPUTS / f"{doc}.pdf", work, args.dpi, check_tool=args.toolset != "files",
+                                compare_tool=args.toolset == "compare", render_tool=args.toolset == "render", draft=args.draft,
+                                page_px=args.page_px)
         print("  작업 폴더:", prep["files"])
         print("  사용자 메시지:", prep["user_prompt"])
         print("  하네스 설정:", json.dumps(cfg, ensure_ascii=False, indent=2).replace("\n", "\n  "))
@@ -198,6 +201,8 @@ def _run_doc(args, doc, exp_dir, env, work, out, rec) -> dict:
         if res.get(k) is not None:
             rec[k] = res[k]
     rec["crops"] = (res.get("convert") or {}).get("crops")
+    if (res.get("convert") or {}).get("fallback"):
+        rec["fallback"] = res["convert"]["fallback"]            # LLM 결과가 변환에 실패해 규칙 초안으로 변환함
     rec["ok"] = bool(res.get("ok"))
     if not res:
         rec["error"] = "하네스 결과 없음 (harness_stderr.txt 확인)"
@@ -221,6 +226,9 @@ def main():
     ap.add_argument("--retries", type=int, default=8, help="모델 호출 오류(429 등) 재시도 횟수 (10초부터 두 배, 최대 2분 간격)")
     ap.add_argument("--jobs", type=int, default=1, help="동시에 처리할 문서 수 (무료 모델은 429가 늘 수 있어 2~3 권장)")
     ap.add_argument("--stagger", type=float, default=15, help="동시 실행 때 처음 문서들 사이의 시작 간격(초), 요청이 한꺼번에 몰리지 않게")
+    ap.add_argument("--draft", action="store_true", help="ir.json 초안을 규칙으로 만들어 두고 LLM은 고치기만 (draft.py, --prompt draft와 함께)")
+    ap.add_argument("--page-px", type=int, help="쪽 이미지를 긴 변 이 픽셀의 흑백 JPEG로 (요청 크기 제한이 있는 서버용, 예: 1600)")
+    ap.add_argument("--max-request-kb", type=int, help="모델 요청 하나의 최대 크기(KB). 넘으면 앞 차례 이미지·도구 결과부터 생략 (학교 프록시 1MB → 900)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     # Ctrl+C·종료 신호를 받으면 바로 정리하고 끝냄 (백그라운드로 띄우면 SIGINT가 무시된 채 시작되므로 기본값으로 되돌림)
@@ -251,7 +259,8 @@ def main():
     log = {"exp": args.exp, "started_at": datetime.now().isoformat(timespec="seconds"), "commit": git_hash(),
            "harness": "pi SDK (agents/hslee/harness/agent.ts)", "provider": args.provider, "model": args.model,
            "thinking": args.thinking, "prompt": args.prompt, "toolset": args.toolset, "tools": TOOLSETS[args.toolset], "dpi": args.dpi,
-           "split": args.split, "jobs": args.jobs, "docs": []}
+           "split": args.split, "jobs": args.jobs, "draft": args.draft, "page_px": args.page_px,
+           "max_request_kb": args.max_request_kb, "docs": []}
     t0 = time.time()
     log_lock = threading.Lock()
 
